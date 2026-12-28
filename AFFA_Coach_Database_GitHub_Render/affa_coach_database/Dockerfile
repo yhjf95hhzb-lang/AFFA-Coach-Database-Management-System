@@ -5,6 +5,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends libpq5 && rm -r
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
+# A failing test stops the build, so the previous version keeps running
+RUN DJANGO_DEBUG=1 DATABASE_URL= python manage.py test registry
 RUN chmod +x /app/entrypoint.sh
 EXPOSE 8000
 ENTRYPOINT ["/app/entrypoint.sh"]

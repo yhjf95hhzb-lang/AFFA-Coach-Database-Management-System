@@ -56,6 +56,9 @@ class CustomFieldValue(models.Model):
 class AuditLog(models.Model):
     actor=models.ForeignKey(User,null=True,on_delete=models.SET_NULL); action=models.CharField(max_length=80); object_type=models.CharField(max_length=80); object_id=models.CharField(max_length=80); details=models.JSONField(default=dict,blank=True); ip_address=models.GenericIPAddressField(null=True,blank=True); created_at=models.DateTimeField(auto_now_add=True)
     class Meta: ordering=['-created_at']
+class StoredFile(models.Model):
+    name=models.CharField(max_length=255, unique=True); content=models.BinaryField(); created_at=models.DateTimeField(auto_now_add=True)
+
 class ImportBatch(models.Model):
     STATUS=[('review','Yoxlama gözləyir'),('committed','Təsdiqlənib'),('failed','Xəta')]
     file=models.FileField(upload_to='imports/%Y/%m/'); original_name=models.CharField(max_length=255); status=models.CharField(max_length=12,choices=STATUS,default='review'); rows_total=models.PositiveIntegerField(default=0); rows_valid=models.PositiveIntegerField(default=0); errors=models.JSONField(default=list,blank=True); uploaded_by=models.ForeignKey(User,null=True,on_delete=models.SET_NULL); created_at=models.DateTimeField(auto_now_add=True)
