@@ -19,7 +19,7 @@ class Coach(models.Model):
     @property
     def full_name(self): return f'{self.first_name} {self.last_name}'.strip()
     @property
-    def current_license(self): return self.licenses.order_by('-issue_date','-id').first()
+    def current_license(self): return next(iter(self.licenses.all()), None)  # ordered newest first; uses prefetch
     def __str__(self): return f'{self.affa_id} — {self.full_name}'
 
 class License(models.Model):

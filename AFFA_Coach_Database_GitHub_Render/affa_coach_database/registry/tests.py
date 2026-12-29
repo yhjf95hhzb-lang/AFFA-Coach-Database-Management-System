@@ -24,7 +24,7 @@ from .models import CoachDocument, CustomField, ImportBatch
 
 class PageTests(TestCase):
     def setUp(self):
-        self.user = User.objects.create_user('tester', password='StrongPass123!')
+        self.user = User.objects.create_superuser('tester', password='StrongPass123!')
         self.client.force_login(self.user)
         CustomField.objects.create(name='Extra', slug='extra')
 
@@ -59,3 +59,93 @@ class PageTests(TestCase):
         self.client.post(base + 'restore/')
         self.assertContains(self.client.get('/coaches/'), coach.affa_id)
         self.assertEqual(self.client.post('/logout/').status_code, 302)
+
+
+class RoleAndDeleteTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser('boss', password='StrongPass123!')
+        self.plain = User.objects.create_user('plain', password='StrongPass123!')
+        self.coach = Coach.objects.create(first_name='Ali', last_name='Veli')
+        self.lic = License.objects.create(coach=self.coach, category='B', issue_date=date(2026, 1, 1), created_by=self.admin)
+
+    def test_regular_user_cannot_delete_or_manage(self):
+        self.client.force_login(self.plain)
+        for url in ['/users/', '/custom-fields/', '/exports/coaches.csv']:
+            self.assertEqual(self.client.get(url).status_code, 403, url)
+        for url in [f'/coaches/{self.coach.pk}/delete/', f'/licenses/{self.lic.pk}/delete/']:
+            self.assertEqual(self.client.post(url).status_code, 403, url)
+        page = self.client.get(f'/coaches/{self.coach.pk}/')
+        self.assertNotContains(page, '/delete/')
+        self.assertNotContains(self.client.get('/coaches/'), '/users/')
+        self.client.post('/coaches/new/', {'first_name': 'N', 'last_name': 'M', 'new_field_name': 'X', 'new_field_type': 'text', 'new_field_value': '1'})
+        self.assertFalse(CustomField.objects.exists())
+
+    def test_admin_adds_field_from_coach_form_and_deletes(self):
+        self.client.force_login(self.admin)
+        url = f'/coaches/{self.coach.pk}/'
+        data = {'first_name': 'Ali', 'last_name': 'Veli', 'new_field_name': ['Ana adı'], 'new_field_type': ['text'], 'new_field_value': ['Leyla']}
+        self.assertEqual(self.client.post(url + 'edit/', data).status_code, 302)
+        self.assertContains(self.client.get(url), 'Leyla')
+        self.assertContains(self.client.get(url + 'edit/'), 'Leyla')
+        self.assertContains(self.client.get('/coaches/?q=Leyla'), 'Veli')
+        field = CustomField.objects.get()
+        # the same name again reuses the field
+        self.client.post(url + 'edit/', data)
+        self.assertEqual(CustomField.objects.count(), 1)
+        for action in ['toggle', 'toggle']:
+            self.client.post(f'/custom-fields/{field.pk}/', {'action': action})
+        self.client.post(f'/custom-fields/{field.pk}/', {'action': 'delete'})
+        self.assertFalse(CustomField.objects.exists())
+        self.client.post(url + 'documents/upload/', {'title': 'T', 'file': SimpleUploadedFile('a.pdf', b'X')})
+        self.client.post(url + 'delete/')
+        self.client.post(url + 'purge/')
+        self.assertFalse(Coach.objects.exists())
+        self.assertFalse(License.objects.exists())
+        self.assertFalse(CoachDocument.objects.exists())
+
+    def test_bad_input_is_refused_without_crashing(self):
+        self.client.force_login(self.admin)
+        r = self.client.post('/coaches/new/', {'first_name': 'A', 'last_name': 'B', 'phone': '1' * 90})
+        self.assertEqual(r.status_code, 200)
+        r = self.client.post('/coaches/new/', {'first_name': 'A', 'last_name': 'B', 'email': 'nope'})
+        self.assertEqual(r.status_code, 200)
+        for bad in [{'coach': '', 'category': 'B', 'issue_date': '2026-01-01'}, {'coach': self.coach.pk, 'category': '', 'issue_date': '2026-01-01'}, {'coach': self.coach.pk, 'category': 'B', 'issue_date': '9999-01-01'}]:
+            self.assertEqual(self.client.post('/licenses/new/', bad).status_code, 200)
+        self.assertEqual(License.objects.count(), 1)
+
+    def test_license_edit(self):
+        self.client.force_login(self.plain)
+        self.assertEqual(self.client.get(f'/licenses/{self.lic.pk}/edit/').status_code, 200)
+        self.client.post(f'/licenses/{self.lic.pk}/edit/', {'coach': self.coach.pk, 'category': 'A', 'issue_date': '2026-02-02'})
+        self.lic.refresh_from_db()
+        self.assertEqual((self.lic.category, self.lic.expiry_date), ('A', date(2029, 2, 2)))
+
+    def test_import_creates_coaches_once(self):
+        self.client.force_login(self.admin)
+        data = 'Ad;Soyad;Doğum tarixi;FIN\nA;B;25.03.1990;ABC1234\nC;D;;abc1234\n;E;;\n'.encode('utf-8-sig')
+        self.client.post('/imports/upload/', {'file': SimpleUploadedFile('i.csv', data)})
+        batch = ImportBatch.objects.get()
+        self.assertEqual((batch.rows_total, batch.rows_valid), (3, 1))
+        self.client.post(f'/imports/{batch.pk}/commit/')
+        self.assertEqual(self.client.post(f'/imports/{batch.pk}/commit/').status_code, 404)
+        self.assertEqual(Coach.objects.filter(first_name='A', birth_date=date(1990, 3, 25)).count(), 1)
+        self.assertContains(self.client.get('/imports/'), 'Sətir 3')
+        self.client.post(f'/imports/{batch.pk}/delete/')
+        self.assertFalse(ImportBatch.objects.exists())
+
+    def test_users_and_password(self):
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get('/users/'), 'plain')
+        self.client.post('/users/', {'username': 'new1', 'password': 'Gzq81!kd-pass', 'role': 'user'})
+        new = User.objects.get(username='new1')
+        self.assertFalse(new.is_staff)
+        self.client.post(f'/users/{new.pk}/', {'action': 'role'})
+        new.refresh_from_db()
+        self.assertTrue(new.is_staff)
+        self.client.post(f'/users/{new.pk}/', {'action': 'delete'})
+        self.client.post(f'/users/{self.admin.pk}/', {'action': 'delete'})
+        self.assertEqual(User.objects.count(), 2)
+        self.client.post('/account/', {'old': 'StrongPass123!', 'new': 'Another!Pass-99'})
+        self.assertEqual(self.client.get('/users/').status_code, 200)
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.check_password('Another!Pass-99'))

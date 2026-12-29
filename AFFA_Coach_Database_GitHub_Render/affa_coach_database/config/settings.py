@@ -17,7 +17,7 @@ ROOT_URLCONF = 'config.urls'
 TEMPLATES = [{'BACKEND':'django.template.backends.django.DjangoTemplates','DIRS':[BASE_DIR/'templates'],'APP_DIRS':True,'OPTIONS':{'context_processors':['django.template.context_processors.request','django.contrib.auth.context_processors.auth','django.contrib.messages.context_processors.messages']}}]
 WSGI_APPLICATION = 'config.wsgi.application'
 if os.getenv('DATABASE_URL'):
-    DATABASES = {'default': dj_database_url.parse(os.environ['DATABASE_URL'], conn_max_age=600, ssl_require=not DEBUG)}
+    DATABASES = {'default': dj_database_url.parse(os.environ['DATABASE_URL'], conn_max_age=600, conn_health_checks=True, ssl_require=not DEBUG)}
 elif os.getenv('POSTGRES_DB'):
     DATABASES = {'default': {'ENGINE':'django.db.backends.postgresql','NAME':os.getenv('POSTGRES_DB'),'USER':os.getenv('POSTGRES_USER'),'PASSWORD':os.getenv('POSTGRES_PASSWORD'),'HOST':os.getenv('POSTGRES_HOST','db'),'PORT':os.getenv('POSTGRES_PORT','5432'),'CONN_MAX_AGE':60}}
 else:
@@ -27,6 +27,7 @@ LANGUAGE_CODE='az'; TIME_ZONE='Asia/Baku'; USE_I18N=True; USE_TZ=True
 STATIC_URL='/static/'; STATIC_ROOT=BASE_DIR/'staticfiles'; STORAGES={'default':{'BACKEND':'registry.storage.DatabaseStorage'},'staticfiles':{'BACKEND':'whitenoise.storage.CompressedStaticFilesStorage'}}
 MEDIA_URL='/media/'; MEDIA_ROOT=BASE_DIR/'private_uploads'
 DEFAULT_AUTO_FIELD='django.db.models.BigAutoField'
+CSRF_FAILURE_VIEW='registry.views.csrf_failure'
 LOGIN_URL='login'; LOGIN_REDIRECT_URL='dashboard'; LOGOUT_REDIRECT_URL='login'
 SESSION_COOKIE_HTTPONLY=True; CSRF_COOKIE_HTTPONLY=True; SECURE_CONTENT_TYPE_NOSNIFF=True; X_FRAME_OPTIONS='DENY'; SECURE_REFERRER_POLICY='same-origin'
 if not DEBUG:
