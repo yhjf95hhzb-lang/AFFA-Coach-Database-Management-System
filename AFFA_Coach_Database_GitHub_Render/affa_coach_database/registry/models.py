@@ -3,7 +3,8 @@ from datetime import timedelta
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
-from django.core.validators import FileExtensionValidator
+from django.core.validators import FileExtensionValidator, MinValueValidator, MaxValueValidator
+from decimal import Decimal
 
 class Coach(models.Model):
     affa_id = models.CharField(max_length=24, unique=True, editable=False)
@@ -11,6 +12,7 @@ class Coach(models.Model):
     birth_date=models.DateField(null=True, blank=True); fin_reference=models.CharField(max_length=32, blank=True, db_index=True)
     phone=models.CharField(max_length=40, blank=True); email=models.EmailField(blank=True); region=models.CharField(max_length=100, blank=True, db_index=True)
     club=models.CharField(max_length=180, blank=True); notes=models.TextField(blank=True)
+    photo=models.FileField(upload_to='coach-photos/%Y/', blank=True)
     is_deleted=models.BooleanField(default=False); created_at=models.DateTimeField(auto_now_add=True); updated_at=models.DateTimeField(auto_now=True)
     created_by=models.ForeignKey(User,null=True,blank=True,on_delete=models.SET_NULL,related_name='created_coaches')
     def save(self,*args,**kwargs):
@@ -62,3 +64,15 @@ class StoredFile(models.Model):
 class ImportBatch(models.Model):
     STATUS=[('review','Yoxlama gözləyir'),('committed','Təsdiqlənib'),('failed','Xəta')]
     file=models.FileField(upload_to='imports/%Y/%m/'); original_name=models.CharField(max_length=255); status=models.CharField(max_length=12,choices=STATUS,default='review'); rows_total=models.PositiveIntegerField(default=0); rows_valid=models.PositiveIntegerField(default=0); errors=models.JSONField(default=list,blank=True); uploaded_by=models.ForeignKey(User,null=True,on_delete=models.SET_NULL); created_at=models.DateTimeField(auto_now_add=True)
+
+class Employment(models.Model):
+    coach=models.ForeignKey(Coach,on_delete=models.CASCADE,related_name='jobs')
+    club=models.CharField(max_length=180); position=models.CharField(max_length=100,blank=True)
+    start_date=models.DateField(null=True,blank=True); end_date=models.DateField(null=True,blank=True)
+    class Meta: ordering=['-start_date','-id']
+
+class Training(models.Model):
+    coach=models.ForeignKey(Coach,on_delete=models.CASCADE,related_name='trainings')
+    title=models.CharField(max_length=180); date=models.DateField()
+    hours=models.DecimalField(max_digits=5,decimal_places=1,validators=[MinValueValidator(Decimal('0.5')),MaxValueValidator(Decimal('500'))])
+    class Meta: ordering=['-date','-id']

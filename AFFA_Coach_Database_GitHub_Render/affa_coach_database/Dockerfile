@@ -6,6 +6,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 # A failing test stops the build, so the previous version keeps running
+RUN DJANGO_DEBUG=1 DATABASE_URL= python manage.py makemigrations registry --check --dry-run
 RUN DJANGO_DEBUG=1 DATABASE_URL= python manage.py test registry
 RUN chmod +x /app/entrypoint.sh
 EXPOSE 8000

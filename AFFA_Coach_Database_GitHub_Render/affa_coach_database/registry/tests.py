@@ -1,7 +1,10 @@
+import io
 from datetime import date
+from PIL import Image
+from openpyxl import load_workbook
 from django.test import TestCase
 from django.contrib.auth.models import User
-from .models import Coach, License
+from .models import Coach, License, Employment, Training
 class CoachLicenseTests(TestCase):
     def test_affa_id_is_generated_and_unique(self):
         a=Coach.objects.create(first_name='A',last_name='B')
@@ -53,7 +56,7 @@ class PageTests(TestCase):
         self.client.post('/imports/upload/', {'file': SimpleUploadedFile('i.csv', b'first_name,last_name\nA,B\n')})
         self.assertEqual(ImportBatch.objects.get().rows_valid, 1)
         self.assertContains(self.client.get('/imports/'), 'i.csv')
-        self.assertEqual(self.client.get('/exports/coaches.csv').status_code, 200)
+        self.assertEqual(self.client.get('/exports/coaches.xlsx').status_code, 200)
         self.client.post(base + 'delete/')
         self.assertContains(self.client.get('/coaches/?archived=1'), coach.affa_id)
         self.client.post(base + 'restore/')
@@ -70,7 +73,7 @@ class RoleAndDeleteTests(TestCase):
 
     def test_regular_user_cannot_delete_or_manage(self):
         self.client.force_login(self.plain)
-        for url in ['/users/', '/custom-fields/', '/exports/coaches.csv']:
+        for url in ['/users/', '/custom-fields/', '/exports/coaches.xlsx']:
             self.assertEqual(self.client.get(url).status_code, 403, url)
         for url in [f'/coaches/{self.coach.pk}/delete/', f'/licenses/{self.lic.pk}/delete/']:
             self.assertEqual(self.client.post(url).status_code, 403, url)
@@ -149,3 +152,45 @@ class RoleAndDeleteTests(TestCase):
         self.assertEqual(self.client.get('/users/').status_code, 200)
         self.admin.refresh_from_db()
         self.assertTrue(self.admin.check_password('Another!Pass-99'))
+
+
+class ProfileAndExcelTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser('boss', password='StrongPass123!')
+        self.client.force_login(self.admin)
+        self.coach = Coach.objects.create(first_name='=1+1', last_name='Veli')
+
+    def picture(self):
+        out = io.BytesIO()
+        Image.new('RGB', (900, 900), 'blue').save(out, 'PNG')
+        return SimpleUploadedFile('p.png', out.getvalue(), content_type='image/png')
+
+    def test_photo_jobs_trainings_and_excel(self):
+        url = f'/coaches/{self.coach.pk}/'
+        data = {'first_name': '=1+1', 'last_name': 'Veli', 'photo': self.picture()}
+        self.assertEqual(self.client.post(url + 'edit/', data).status_code, 302)
+        r = self.client.get(url + 'photo/')
+        self.assertEqual(Image.open(io.BytesIO(b''.join(r.streaming_content))).size, (600, 600))
+        bad = {'first_name': 'A', 'last_name': 'B', 'photo': SimpleUploadedFile('p.png', b'nope')}
+        self.assertEqual(self.client.post(url + 'edit/', bad).status_code, 200)
+        self.client.post(url + 'jobs/', {'club': 'Neftchi', 'position': 'Coach', 'start_date': '2025-01-01'})
+        self.client.post(url + 'jobs/', {'club': 'Bad', 'start_date': '2025-01-01', 'end_date': '2024-01-01'})
+        self.client.post(url + 'trainings/', {'title': 'CPD', 'date': '2026-03-01', 'hours': '7,5'})
+        for hours in ['abc', 'NaN', '-1']:
+            self.client.post(url + 'trainings/', {'title': 'X', 'date': '2026-03-01', 'hours': hours})
+        self.assertEqual((Employment.objects.count(), Training.objects.count()), (1, 1))
+        page = self.client.get(url)
+        self.assertContains(page, 'Neftchi')
+        self.assertContains(page, '/ 15 saat')
+        License.objects.create(coach=self.coach, category='UEFA B', issue_date=date(2026, 1, 1))
+        for query in ['', '?status=active&category=UEFA+B', '?status=none', '?q=Veli']:
+            self.assertEqual(self.client.get('/coaches/' + query).status_code, 200)
+        self.assertContains(self.client.get('/'), 'Veli')
+        book = load_workbook(io.BytesIO(self.client.get('/exports/coaches.xlsx').content))
+        self.assertEqual(book.sheetnames, ['Məşqçilər', 'Lisenziyalar', 'İş yerləri', 'Təlimlər'])
+        cell = book['Məşqçilər']['B2']
+        self.assertEqual((cell.value, cell.data_type), ('=1+1', 's'))
+        self.assertEqual(self.client.get('/imports/template.xlsx').status_code, 200)
+        self.client.post(f'/jobs/{Employment.objects.get().pk}/delete/')
+        self.client.post(f'/trainings/{Training.objects.get().pk}/delete/')
+        self.assertEqual((Employment.objects.count(), Training.objects.count()), (0, 0))
