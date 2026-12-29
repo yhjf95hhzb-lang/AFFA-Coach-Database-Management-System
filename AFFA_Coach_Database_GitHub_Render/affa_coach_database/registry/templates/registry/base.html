@@ -9,4 +9,4 @@
 </nav></aside>
 <main class="main"><header class="top"><span class="who"><b>{{ user.username }}</b> <span class="pill {% if user.is_staff %}blue{% endif %}">{% if user.is_staff %}Admin{% else %}İstifadəçi{% endif %}</span></span><span class="rowactions"><a class="textlink" href="/account/">Şifrəm</a><form method="post" action="/logout/">{% csrf_token %}<button class="linkbutton">Çıxış</button></form></span></header>
 {% if messages %}<div class="messages">{% for message in messages %}<div class="{% if message.level_tag == 'error' %}error{% else %}message{% endif %}">{{ message }}</div>{% endfor %}</div>{% endif %}
-{% block content %}{% endblock %}</main></div></body></html>
+{% block content %}{% endblock %}</main></div><script src="{% static 'registry/app.js' %}?v=1"></script></body></html>

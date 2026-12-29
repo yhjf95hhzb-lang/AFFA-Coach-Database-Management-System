@@ -1,0 +1,39 @@
+{% extends 'registry/base.html' %}{% block content %}<div class="pagehead"><div><h1>Google Forms qoşulması</h1><p class="muted">Formu dolduran hər kəsin cavabı "İdxal" bölməsinə düşür. Siz yoxlayıb bazaya əlavə edirsiniz.</p></div></div>
+<div class="panel"><h2>Qurulma (kompüterdən bir dəfə)</h2><ol class="steps"><li>Google Forms-da sual adlarını belə yazın: <b>Ad, Soyad, Atasının adı, Doğum tarixi, FIN, Telefon, E-poçt, Region, Klub</b>. Öz xüsusi sahələrinizin adı da tanınır.</li><li>Formda ⋮ menyusu → <b>Apps Script</b> açın.</li><li>Oradakı yazını silin, aşağıdakı kodu yapışdırın və saxlayın.</li><li>Yuxarıda funksiya siyahısından <b>setup</b> seçib <b>Run</b> basın və icazə verin.</li><li>Köhnə cavabları da göndərmək üçün bir dəfə <b>sendOld</b> funksiyasını işlədin.</li></ol>
+<p class="muted">Kodun içində gizli açar var. Onu başqasına göndərməyin.</p><button type="button" class="btn primary" data-copy="script">Kodu kopyala</button><textarea id="script" class="code" readonly>var AFFA_URL = '{{ endpoint }}';
+var AFFA_TOKEN = '{{ token }}';
+
+function setup() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('sendToAFFA').forForm(FormApp.getActiveForm()).onFormSubmit().create();
+}
+
+function sendToAFFA(e) {
+  var answers = {};
+  e.response.getItemResponses().forEach(function (r) {
+    var value = r.getResponse();
+    answers[r.getItem().getTitle()] = Array.isArray(value) ? value.join(', ') : String(value);
+  });
+  var email = e.response.getRespondentEmail();
+  if (email && !answers['E-poçt']) answers['E-poçt'] = email;
+  var options = {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify({ token: AFFA_TOKEN, answers: answers }),
+    muteHttpExceptions: true
+  };
+  // The free server may be asleep, so try a few times
+  for (var i = 0; i < 4; i++) {
+    try {
+      if (UrlFetchApp.fetch(AFFA_URL, options).getResponseCode() === 200) return;
+    } catch (error) {}
+    Utilities.sleep(20000);
+  }
+  throw new Error('AFFA cavabı qəbul etmədi');
+}
+
+function sendOld() {
+  FormApp.getActiveForm().getResponses().forEach(function (r) { sendToAFFA({ response: r }); });
+}
+</textarea></div>
+<div class="panel"><h2>Koda ehtiyac olmayan yol</h2><p>Google Forms → <b>Cavablar</b> → cədvələ bağlayın → cədvəli <b>.xlsx</b> kimi yükləyin → burada <a class="textlink" href="/imports/">İdxal</a> bölməsinə əlavə edin.</p></div>{% endblock %}

@@ -1,8 +1,12 @@
 import io
+import json
+import zipfile
 from datetime import date
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 from openpyxl import load_workbook
-from django.test import TestCase
+from django.test import TestCase, Client
+from .extract import parse_text
+from .views import form_token
 from django.contrib.auth.models import User
 from .models import Coach, License, Employment, Training
 class CoachLicenseTests(TestCase):
@@ -194,3 +198,69 @@ class ProfileAndExcelTests(TestCase):
         self.client.post(f'/jobs/{Employment.objects.get().pk}/delete/')
         self.client.post(f'/trainings/{Training.objects.get().pk}/delete/')
         self.assertEqual((Employment.objects.count(), Training.objects.count()), (0, 0))
+
+
+class AutofillAndFormsTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser('boss', password='StrongPass123!')
+        self.client.force_login(self.admin)
+        CustomField.objects.create(name='Boy', slug='boy')
+
+    def test_reading_text_and_labels(self):
+        found, unused = parse_text('Soyadı / Surname\nMƏMMƏDOV\nAdı / Name\nANAR\nAtasının adı: Rauf oğlu\nDoğulduğu tarix 05.03.1988\nFİN: 1ABC234\nBoy: 180\nsalam', ['Boy'])
+        self.assertEqual((found['first_name'], found['last_name'], found['father_name'], found['birth_date'], found['fin_reference'], found['custom:Boy']), ('Anar', 'Məmmədov', 'Rauf', '1988-03-05', '1ABC234', '180'))
+        self.assertEqual(unused, ['salam'])
+
+    def test_photo_is_read(self):
+        image = Image.new('RGB', (1400, 500), 'white')
+        draw = ImageDraw.Draw(image)
+        for number, line in enumerate(['Telefon: +994 50 123 45 67', 'FIN: 7234567', 'Email: anar@mail.az']):
+            draw.text((60, 60 + number * 130), line, fill='black', font=ImageFont.load_default(size=56))
+        out = io.BytesIO()
+        image.save(out, 'JPEG')
+        r = self.client.post('/coaches/new/', {'action': 'autofill', 'source': SimpleUploadedFile('s.jpg', out.getvalue())})
+        self.assertContains(r, '7234567')
+
+    def test_autofill_form_import_and_documents(self):
+        r = self.client.post('/coaches/new/', {'action': 'autofill', 'text': 'Ad: Anar\nSoyad: Test'})
+        self.assertContains(r, 'value="Anar"')
+        self.assertEqual(Coach.objects.count(), 0)
+        files = [SimpleUploadedFile('a.txt', 'Ad: Bir\nSoyad: Bir\nRəng: ağ'.encode()), SimpleUploadedFile('b.csv', 'Ad Soyad;Boy;Rəng;E-poçt\nİki Oğuz;181;ağ;səhv\n'.encode('utf-8-sig'))]
+        self.client.post('/imports/upload/', {'file': files})
+        self.assertEqual(ImportBatch.objects.count(), 2)
+        page = self.client.get('/imports/')
+        self.assertContains(page, 'Bu sütunlar əlavə olunmadı: Rəng')
+        self.assertContains(page, 'Bu sətirlər əlavə olunmadı')
+        table = ImportBatch.objects.get(original_name='b.csv')
+        self.client.post(f'/imports/{table.pk}/commit/')
+        coach = Coach.objects.get(first_name='Oğuz', last_name='İki')
+        self.assertEqual((coach.email, coach.custom_values.get().value), ('', '181'))
+        single = ImportBatch.objects.get(status='review')
+        self.assertContains(self.client.get(f'/coaches/new/?batch={single.pk}'), 'value="Bir"')
+        self.client.post('/coaches/new/', {'batch': single.pk, 'first_name': 'Bir', 'last_name': 'Bir'})
+        single.refresh_from_db()
+        self.assertEqual(single.status, 'committed')
+        url = f'/coaches/{coach.pk}/'
+        docs = [SimpleUploadedFile('x.docx', self.word('Telefon: 050 111 22 33')), SimpleUploadedFile('y.pdf', b'broken')]
+        self.client.post(url + 'documents/upload/', {'file': docs, 'fill': '1'})
+        coach.refresh_from_db()
+        self.assertEqual((coach.documents.count(), coach.phone), (2, '050 111 22 33'))
+
+    def word(self, text):
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, 'w') as archive:
+            archive.writestr('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>' + text + '</w:t></w:r></w:p></w:body></w:document>')
+        return out.getvalue()
+
+    def test_google_forms(self):
+        self.assertContains(self.client.get('/integrations/'), form_token())
+        anonymous = Client(enforce_csrf_checks=True)
+        body = {'token': 'wrong', 'answers': {'Ad': 'Form', 'Soyad': 'Cavab'}}
+        self.assertEqual(anonymous.post('/api/forms/', json.dumps(body), content_type='application/json').status_code, 403)
+        self.assertEqual(anonymous.post('/api/forms/', 'x', content_type='application/json').status_code, 400)
+        body['token'] = form_token()
+        self.assertEqual(anonymous.post('/api/forms/', json.dumps(body), content_type='application/json').status_code, 200)
+        batch = ImportBatch.objects.get()
+        self.assertEqual((batch.rows_valid, Coach.objects.count()), (1, 0))
+        self.client.post(f'/imports/{batch.pk}/commit/')
+        self.assertEqual(Coach.objects.get().first_name, 'Form')

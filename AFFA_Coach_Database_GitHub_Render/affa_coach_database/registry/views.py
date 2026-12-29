@@ -1,4 +1,4 @@
-import csv, io, os
+import csv, io, json, os
 from decimal import Decimal, InvalidOperation
 from datetime import date, datetime, timedelta
 from functools import wraps
@@ -12,6 +12,9 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.core.paginator import Paginator
 from django.core.validators import validate_email
+from django.utils.crypto import constant_time_compare, salted_hmac
+from django.views.decorators.csrf import csrf_exempt
+from django.http import JsonResponse
 from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse, FileResponse, Http404
@@ -20,6 +23,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 from .excel import workbook_response
+from .extract import TEXT_EXT, field_for, parse_text, plain, text_from
 from .models import Coach, License, CoachDocument, CustomField, CustomFieldValue, AuditLog, ImportBatch, Employment, Training
 
 NAMES=['first_name','last_name','father_name','birth_date','fin_reference','phone','email','region','club','notes']
@@ -74,9 +78,31 @@ def prepare_photo(upload):
 
 def coach_form(request, coach=None):
     fields=list(CustomField.objects.filter(is_active=True).order_by('id'))
-    def page(form, values, new_fields=(), error=None):
+    batch_id=request.POST.get('batch') or request.GET.get('batch','')
+    batch=ImportBatch.objects.filter(pk=batch_id,status='review').first() if batch_id.isdigit() and not coach else None
+    def page(form, values, new_fields=(), error=None, report=None):
         rows=[{'id':f.id,'name':f.name,'type':{'phone':'tel'}.get(f.field_type,f.field_type),'value':values.get(f.id,'')} for f in fields]
-        return render(request,'registry/coach_form.html',{'coach':coach,'form':form,'fields':rows,'new_fields':new_fields,'types':CustomField.FIELD_TYPES,'error':error})
+        return render(request,'registry/coach_form.html',{'coach':coach,'form':form,'fields':rows,'new_fields':new_fields,'types':CustomField.FIELD_TYPES,'error':error,'report':report,'batch':batch})
+    saved_values={x.field_id:x.value for x in coach.custom_values.all()} if coach else {}
+    saved_form={k:getattr(coach,k) for k in NAMES} if coach else {}
+    if coach and coach.birth_date: saved_form['birth_date']=coach.birth_date.isoformat()
+    def merge(found, unused):
+        form,values,filled=dict(saved_form),dict(saved_values),[]
+        by_name={f'custom:{f.name}':f.id for f in fields}
+        for key,value in found.items():
+            if key in NAMES and not form.get(key): form[key]=value; filled.append(f'{LABELS[key]}: {value}')
+            elif key in by_name and not values.get(by_name[key]): values[by_name[key]]=value; filled.append(f'{key[7:]}: {value}')
+        missing=[LABELS[k] for k in NAMES if k!='notes' and not form.get(k)]
+        return page(form,values,report={'filled':filled,'missing':missing,'unused':unused[:25]})
+    if request.method=='POST' and request.POST.get('action')=='autofill':
+        found,unused,problems=read_sources(request,[f.name for f in fields])
+        for problem in problems: messages.error(request,problem)
+        return merge(found,unused)
+    if request.method=='GET' and batch:
+        try:
+            with batch.file.open('rb') as handle: rows,unknown=read_rows(handle,batch.original_name,[f.name for f in fields])
+            return merge(rows[0][1],unknown)
+        except Exception: messages.error(request,'Qeyd oxunmadı.')
     if request.method=='POST':
         data=request.POST
         entered={k:data.get(k,'').strip() for k in NAMES}
@@ -121,12 +147,26 @@ def coach_form(request, coach=None):
                 fields.append(f)
             for f in fields: CustomFieldValue.objects.update_or_create(coach=c,field=f,defaults={'value':values.get(f.id,'')})
         audit(request,'coach_saved',c,{'affa_id':c.affa_id})
+        if batch: batch.status='committed'; batch.save(update_fields=['status'])
         messages.success(request,'Məşqçi məlumatları yadda saxlanıldı.')
         return redirect('coach_detail',pk=c.pk)
-    values={v.field_id:v.value for v in coach.custom_values.all()} if coach else {}
-    form={k:getattr(coach,k) for k in NAMES} if coach else {}
-    if coach and coach.birth_date: form['birth_date']=coach.birth_date.isoformat()
-    return page(form,values)
+    return page(saved_form,saved_values)
+
+def read_sources(request, extra_names):
+    """Reads every chosen file and the pasted text; earlier sources win."""
+    found,unused,problems={},[],[]
+    texts=[]
+    for upload in request.FILES.getlist('source')[:10]:
+        try: texts.append(text_from(upload))
+        except ValueError as error: problems.append(f'{upload.name}: {error}')
+    pasted=request.POST.get('text','').strip()
+    if pasted: texts.append(pasted[:20000])
+    if not texts and not problems: problems.append('Əvvəlcə fayl seçin və ya mətn yapışdırın.')
+    for text in texts:
+        values,rest=parse_text(text,extra_names)
+        for key,value in values.items(): found.setdefault(key,value)
+        unused+=rest
+    return found,unused,problems
 
 def current_licenses():
     latest={}
@@ -290,9 +330,10 @@ def license_delete(request,pk):
     audit(request,'license_deleted',lic,{'coach_id':coach_id,'category':lic.category}); lic.delete()
     messages.success(request,'Lisenziya silindi.'); return redirect('coach_detail',pk=coach_id)
 
-COLUMNS={'first_name':'first_name','ad':'first_name','last_name':'last_name','soyad':'last_name','father_name':'father_name','atasının adı':'father_name','ata adı':'father_name','birth_date':'birth_date','doğum tarixi':'birth_date','fin_reference':'fin_reference','fin':'fin_reference','phone':'phone','telefon':'phone','email':'email','e-poçt':'email','region':'region','club':'club','klub':'club','notes':'notes','qeydlər':'notes'}
+IGNORED={'timestamp','zaman damgasi','vaxt damgasi','отметка времени'}
 
-def read_rows(f, name):
+def read_rows(f, name, extra_names=()):
+    """Returns (rows, titles of the columns that are not used)."""
     f.seek(0)
     if name.lower().endswith('.csv'):
         text=f.read().decode('utf-8-sig')
@@ -303,60 +344,124 @@ def read_rows(f, name):
         table=list(load_workbook(f,data_only=True,read_only=True).active.iter_rows(values_only=True))
     else: raise ValueError('Yalnız CSV və XLSX faylları qəbul edilir.')
     if not table: raise ValueError('Fayl boşdur.')
-    keys=[COLUMNS.get(str(h or '').strip().replace('İ','i').lower()) for h in table[0]]
-    if 'first_name' not in keys or 'last_name' not in keys: raise ValueError('Faylda "Ad" və "Soyad" (first_name, last_name) sütunları olmalıdır.')
+    if len(table)>5001: raise ValueError('Bir faylda ən çox 5000 sətir ola bilər.')
+    extra={plain(n):n for n in extra_names}
+    keys,unknown=[],[]
+    for title in table[0]:
+        key=field_for(str(title or ''),extra)
+        if key and key.startswith('custom:'): key='custom:'+extra[key[7:]]
+        keys.append(key)
+        if not key and str(title or '').strip() and plain(title) not in IGNORED: unknown.append(str(title).strip())
     rows=[]
     for line,cells in enumerate(table[1:],start=2):
         row={}
         for key,value in zip(keys,cells):
             if not key or value is None: continue
             if isinstance(value,datetime): value=value.date()
-            row[key]=value.isoformat() if isinstance(value,date) else str(value).strip()
-        if any(row.values()): rows.append((line,row))
-    return rows
+            value=value.isoformat() if isinstance(value,date) else str(value).strip()
+            if value: row.setdefault(key,value)
+        full=row.pop('full_name','').split()
+        if len(full)>=2:  # Soyad Ad Ata
+            row.setdefault('last_name',full[0]); row.setdefault('first_name',full[1])
+            if len(full)>2: row.setdefault('father_name',' '.join(full[2:]))
+        if row: rows.append((line,row))
+    return rows,unknown
+
+def set_value(coach, key, value):
+    """Puts one value on the coach if it is valid for that field."""
+    if key=='birth_date':
+        parsed=None
+        for pattern in ('%Y-%m-%d','%d.%m.%Y','%d/%m/%Y'):
+            try: parsed=datetime.strptime(value,pattern).date(); break
+            except ValueError: pass
+        if not parsed or not date(1900,1,1)<=parsed<=timezone.localdate(): return False
+        coach.birth_date=parsed; return True
+    try: setattr(coach,key,Coach._meta.get_field(key).clean(value,coach))
+    except ValidationError: return False
+    return True
 
 def build_coaches(rows):
     ready,errors,seen=[],[],set()
+    types={f.name:f for f in CustomField.objects.filter(is_active=True)}
     for line,row in rows:
-        data={k:row.get(k,'') for k in NAMES}
-        try:
-            if not data['first_name'] or not data['last_name']: raise ValueError('Ad və soyad tələb olunur.')
-            raw=data.pop('birth_date'); birth=None
-            if raw:
-                for pattern in ('%Y-%m-%d','%d.%m.%Y','%d/%m/%Y'):
-                    try: birth=datetime.strptime(raw,pattern).date(); break
-                    except ValueError: pass
-                if not birth: raise ValueError('Doğum tarixi oxunmadı (məsələn: 25.03.1990).')
-            coach=Coach(birth_date=birth,**data)
-            coach.full_clean()
-            fin=coach.fin_reference.lower()
-            if fin and (fin in seen or fin_duplicate(fin)): raise ValueError('Bu FIN artıq var.')
-            if fin: seen.add(fin)
-            ready.append(coach)
-        except ValidationError as e: errors.append({'row':line,'error':validation_text(e)})
-        except ValueError as e: errors.append({'row':line,'error':str(e)})
+        coach,extras,skipped=Coach(),[],[]
+        for key,value in row.items():
+            if key.startswith('custom:'):
+                field=types.get(key[7:])
+                if field and check_value(field.field_type,value): extras.append((field,value))
+                else: skipped.append(key[7:])
+            elif not set_value(coach,key,value): skipped.append(LABELS[key])
+        fin=coach.fin_reference.lower()
+        if not coach.first_name or not coach.last_name: errors.append({'row':line,'error':'Sətir əlavə olunmadı: ad və soyad tələb olunur.'}); continue
+        if fin and (fin in seen or fin_duplicate(fin)): errors.append({'row':line,'error':f'Sətir əlavə olunmadı: FIN {coach.fin_reference} artıq var.'}); continue
+        if fin: seen.add(fin)
+        if skipped: errors.append({'row':line,'error':'Səhv olduğu üçün əlavə olunmadı: '+', '.join(skipped)+' (qalan xanalar yazılacaq).'})
+        ready.append((coach,extras))
     return ready,errors
 
+def table_file(name, record):
+    """A one-record table, so documents and forms go through the same review."""
+    clean=lambda t: ' '.join(str(t).replace(';',' ').replace(',',' ').split())
+    out=io.StringIO(); writer=csv.writer(out,delimiter=';')
+    writer.writerow([clean(k[7:] if k.startswith('custom:') else LABELS.get(k,k)) for k in record])
+    writer.writerow(list(record.values()))
+    return ContentFile(out.getvalue().encode('utf-8-sig'),name=name)
+
+def stage(request, upload, original_name, notes=()):
+    """Stores a table and records what would be added from it."""
+    batch=ImportBatch(original_name=original_name[-250:],uploaded_by=request.user if request.user.is_authenticated else None)
+    batch.file.save(upload.name[-80:],upload,save=False)
+    try:
+        names=list(CustomField.objects.filter(is_active=True).values_list('name',flat=True))
+        rows,unknown=read_rows(upload,original_name,names); ready,errors=build_coaches(rows)
+        if unknown: errors.insert(0,{'error':'Bu sütunlar əlavə olunmadı: '+', '.join(unknown[:30])})
+        batch.rows_total=len(rows); batch.rows_valid=len(ready); batch.errors=list(notes)+errors
+    except Exception as e:
+        batch.status='failed'; batch.errors=[{'error':str(e) if isinstance(e,ValueError) else 'Fayl oxunmadı.'}]
+    batch.save()
+    audit(request,'import_staged',batch,{'file':original_name,'rows':batch.rows_total,'valid':batch.rows_valid})
+    return batch
+
 @login_required
-def import_page(request): return render(request,'registry/imports.html',{'batches':ImportBatch.objects.order_by('-created_at')[:30]})
+def import_page(request):
+    batches=list(ImportBatch.objects.order_by('-created_at')[:30])
+    names=list(CustomField.objects.filter(is_active=True).values_list('name',flat=True))
+    for b in batches:
+        b.preview=[]
+        if b.status!='review': continue
+        try:
+            with b.file.open('rb') as handle: rows,_=read_rows(handle,b.original_name,names)
+            b.preview=[', '.join(f'{LABELS.get(k,k.removeprefix("custom:"))}: {v}' for k,v in row.items()) for _,row in rows[:3]]
+        except Exception: pass
+    return render(request,'registry/imports.html',{'batches':batches})
 @login_required
 def import_template(request):
     return workbook_response('affa_numune.xlsx',[('Məşqçilər',['Ad','Soyad','Atasının adı','Doğum tarixi','FIN','Telefon','E-poçt','Region','Klub','Qeydlər'],[])])
 @login_required
 def import_upload(request):
-    f=request.FILES.get('file') if request.method=='POST' else None
-    if not f: return redirect('import_page')
-    if f.size > 5*1024*1024 or not f.name.lower().endswith(('.csv','.xlsx')) or len(f.name)>200:
-        messages.error(request,'Yalnız 5 MB-a qədər CSV və ya XLSX faylı qəbul edilir.'); return redirect('import_page')
-    batch=ImportBatch.objects.create(file=f,original_name=f.name,uploaded_by=request.user)
-    try:
-        rows=read_rows(f,f.name); ready,errors=build_coaches(rows)
-        batch.rows_total=len(rows); batch.rows_valid=len(ready); batch.errors=errors
-    except Exception as e:
-        batch.status='failed'; batch.errors=[{'error':str(e) if isinstance(e,ValueError) else 'Fayl oxunmadı.'}]
-    batch.save()
-    audit(request,'import_staged',batch,{'file':f.name,'rows':batch.rows_total,'valid':batch.rows_valid})
-    messages.info(request,f'Fayl yoxlandı: {batch.rows_valid}/{batch.rows_total} uyğun sətir. Admin "Bazaya əlavə et" basandan sonra yazılacaq.')
+    if request.method!='POST': return redirect('import_page')
+    uploads=request.FILES.getlist('file')[:10]; pasted=request.POST.get('text','').strip()
+    if not uploads and not pasted:
+        messages.error(request,'Fayl seçin və ya mətn yapışdırın.'); return redirect('import_page')
+    names=list(CustomField.objects.filter(is_active=True).values_list('name',flat=True))
+    def from_text(text, label):
+        found,unused=parse_text(text,names)
+        if not found: raise ValueError('Uyğun məlumat tapılmadı.')
+        notes=[{'error':'Bu sətirlər əlavə olunmadı: '+' | '.join(unused[:15])[:600]}] if unused else []
+        return stage(request,table_file('oxunan.csv',found),f'{label} (oxunan).csv',notes)
+    done=[]
+    for upload in uploads:
+        try:
+            if upload.size>10*1024*1024: raise ValueError('Fayl 10 MB-dan böyükdür.')
+            lower=upload.name.lower()
+            if lower.endswith(('.csv','.xlsx')): done.append(stage(request,upload,upload.name))
+            elif lower.endswith(TEXT_EXT): done.append(from_text(text_from(upload),upload.name))
+            else: raise ValueError('Bu fayl növü qəbul edilmir.')
+        except ValueError as e: messages.error(request,f'{upload.name}: {e}')
+    if pasted:
+        try: done.append(from_text(pasted[:20000],'Yapışdırılan mətn'))
+        except ValueError as e: messages.error(request,f'Yapışdırılan mətn: {e}')
+    for batch in done: messages.info(request,f'{batch.original_name}: {batch.rows_valid}/{batch.rows_total} qeyd hazırdır. Aşağıda yoxlayın.')
     return redirect('import_page')
 @admin_required
 @require_POST
@@ -364,13 +469,47 @@ def import_commit(request,pk):
     with transaction.atomic():
         batch=get_object_or_404(ImportBatch.objects.select_for_update(),pk=pk,status='review')
         try:
-            with batch.file.open('rb') as handle: ready,errors=build_coaches(read_rows(handle,batch.original_name))
+            names=list(CustomField.objects.filter(is_active=True).values_list('name',flat=True))
+            with batch.file.open('rb') as handle: rows,unknown=read_rows(handle,batch.original_name,names)
+            ready,errors=build_coaches(rows)
         except Exception:
             messages.error(request,'Fayl oxunmadı. Onu silib yenidən yükləyin.'); return redirect('import_page')
-        for coach in ready: coach.created_by=request.user; coach.save()
-        batch.status='committed'; batch.rows_valid=len(ready); batch.errors=errors; batch.save()
+        for coach,extras in ready:
+            coach.created_by=request.user; coach.save()
+            for field,value in extras: CustomFieldValue.objects.create(coach=coach,field=field,value=value)
+        kept=[e for e in batch.errors if 'row' not in e]
+        batch.status='committed'; batch.rows_valid=len(ready); batch.errors=kept+errors; batch.save()
         audit(request,'import_committed',batch,{'created':len(ready)})
-    messages.success(request,f'{len(ready)} məşqçi bazaya əlavə edildi. Buraxılan sətir: {len(errors)}.'); return redirect('import_page')
+    messages.success(request,f'{len(ready)} məşqçi bazaya əlavə edildi.')
+    for e in errors[:10]: messages.error(request,f"Sətir {e['row']}: {e['error']}")
+    return redirect('import_page')
+
+def form_token():
+    return salted_hmac('affa.google-forms','v1').hexdigest()
+
+@csrf_exempt
+@require_POST
+def form_receive(request):
+    """Google Forms sends each answer here; it waits for review like an imported file."""
+    try:
+        if len(request.body)>100_000: raise ValueError
+        data=json.loads(request.body)
+        if not constant_time_compare(str(data.get('token','')),form_token()): return JsonResponse({'ok':False},status=403)
+        answers={' '.join(str(k).replace(';',' ').replace(',',' ').split()):str(v).strip()[:2000] for k,v in data['answers'].items() if str(v).strip()}
+        if not answers or len(answers)>60: raise ValueError
+    except (ValueError, KeyError, AttributeError, TypeError):
+        return JsonResponse({'ok':False},status=400)
+    if ImportBatch.objects.filter(status='review',original_name__startswith='Google Forms').count()>=500:
+        return JsonResponse({'ok':False},status=429)
+    out=io.StringIO(); writer=csv.writer(out,delimiter=';'); writer.writerow(answers.keys()); writer.writerow(answers.values())
+    content=ContentFile(out.getvalue().encode('utf-8-sig'),name='forms.csv')
+    stage(request,content,f'Google Forms {timezone.localtime():%d.%m %H.%M}.csv')
+    return JsonResponse({'ok':True})
+
+@admin_required
+def integrations(request):
+    return render(request,'registry/integrations.html',{'token':form_token(),'endpoint':request.build_absolute_uri('/api/forms/')})
+
 @admin_required
 @require_POST
 def import_delete(request,pk):
@@ -432,18 +571,33 @@ def custom_field_update(request,pk):
 @require_POST
 def document_upload(request,pk):
     coach=get_object_or_404(Coach,pk=pk,is_deleted=False)
-    f=request.FILES.get('file'); title=request.POST.get('title','').strip()
-    if not f or not title:
-        messages.error(request,'Sənəd adı və fayl mütləqdir.'); return redirect('coach_detail',pk=pk)
-    if f.size > 10*1024*1024:
-        messages.error(request,'Fayl ölçüsü 10 MB-dan çox ola bilməz.'); return redirect('coach_detail',pk=pk)
-    doc=CoachDocument(coach=coach,title=title,file=f,uploaded_by=request.user)
-    try: doc.full_clean()
-    except ValidationError:
-        messages.error(request,'Fayl növü və ya adı qəbul edilmir.'); return redirect('coach_detail',pk=pk)
-    doc.save()
-    audit(request,'document_uploaded',doc,{'coach_id':coach.pk,'filename':f.name})
-    messages.success(request,'Sənəd yükləndi.'); return redirect('coach_detail',pk=pk)
+    files=request.FILES.getlist('file')[:10]; title=request.POST.get('title','').strip()
+    if not files:
+        messages.error(request,'Fayl seçin.'); return redirect('coach_detail',pk=pk)
+    saved,filled=0,[]
+    for number,f in enumerate(files,start=1):
+        if f.size > 10*1024*1024:
+            messages.error(request,f'{f.name}: 10 MB-dan böyükdür, əlavə olunmadı.'); continue
+        name=(f'{title} {number}' if len(files)>1 else title) if title else f.name
+        doc=CoachDocument(coach=coach,title=name[:180],file=f,uploaded_by=request.user)
+        try: doc.full_clean()
+        except ValidationError:
+            messages.error(request,f'{f.name}: bu fayl növü qəbul edilmir, əlavə olunmadı.'); continue
+        doc.save(); saved+=1
+        audit(request,'document_uploaded',doc,{'coach_id':coach.pk,'filename':f.name})
+        if request.POST.get('fill') and f.name.lower().endswith(TEXT_EXT):
+            try: found,_=parse_text(text_from(f))
+            except ValueError as e: messages.error(request,f'{f.name}: {e}'); continue
+            for key,value in found.items():
+                if key not in NAMES or getattr(coach,key): continue
+                if key=='fin_reference' and fin_duplicate(value,coach.pk): continue
+                if set_value(coach,key,value): filled.append(f'{LABELS[key]}: {value}')
+    if filled:
+        coach.save(); audit(request,'coach_saved',coach,{'affa_id':coach.affa_id})
+        messages.success(request,'Sənəddən dolduruldu (yoxlayın): '+'; '.join(filled))
+    elif saved and request.POST.get('fill'): messages.info(request,'Sənəddən boş xanalara yazılacaq yeni məlumat tapılmadı.')
+    if saved: messages.success(request,f'{saved} sənəd yükləndi.')
+    return redirect('coach_detail',pk=pk)
 
 @login_required
 def document_download(request,pk):
