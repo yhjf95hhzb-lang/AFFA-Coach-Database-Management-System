@@ -264,3 +264,16 @@ class AutofillAndFormsTests(TestCase):
         self.assertEqual((batch.rows_valid, Coach.objects.count()), (1, 0))
         self.client.post(f'/imports/{batch.pk}/commit/')
         self.assertEqual(Coach.objects.get().first_name, 'Form')
+
+
+class ClickableThingsTests(TestCase):
+    def test_dashboard_filters_and_category_list(self):
+        self.client.force_login(User.objects.create_superuser('boss', password='StrongPass123!'))
+        coach = Coach.objects.create(first_name='Ali', last_name='Veli')
+        page = self.client.get('/licenses/new/')
+        self.assertContains(page, '<option>UEFA Pro</option>')
+        self.client.post('/licenses/new/', {'coach': coach.pk, 'category': '', 'category_other': 'AFC B', 'issue_date': '2026-01-01'})
+        self.assertEqual(License.objects.get().category, 'AFC B')
+        self.assertContains(self.client.get('/coaches/?status=valid'), 'Veli')
+        self.assertNotContains(self.client.get('/coaches/?status=soon'), 'Veli')
+        self.assertContains(self.client.get('/licenses/?status=active'), 'class="current"')

@@ -181,7 +181,7 @@ def dashboard(request):
     stats['soon']=sum(x.expiry_date>=today for x in attention)
     return render(request,'registry/dashboard.html',{'stats':stats,'attention':attention[:20],'recent':coaches.order_by('-created_at')[:5],'temporary_db':not settings.DEBUG and settings.DATABASES['default']['ENGINE'].endswith('sqlite3')})
 
-STATUSES=[('active','Aktiv'),('expiring','30 günə bitir'),('expired','Bitib'),('none','Lisenziyasız')]
+STATUSES=[('valid','Etibarlı'),('soon','90 günə bitir'),('active','Aktiv'),('expiring','30 günə bitir'),('expired','Bitib'),('none','Lisenziyasız')]
 
 def filtered_coaches(request):
     archived=request.user.is_staff and request.GET.get('archived')=='1'
@@ -196,6 +196,10 @@ def filtered_coaches(request):
         for x in License.objects.all(): latest.setdefault(x.coach_id,x)
         if status=='none': qs=qs.exclude(pk__in=latest)
         elif status in ('active','expiring','expired'): qs=qs.filter(pk__in=[k for k,x in latest.items() if x.status==status])
+        elif status=='valid': qs=qs.filter(pk__in=[k for k,x in latest.items() if x.status!='expired'])
+        elif status=='soon':
+            today=timezone.localdate()
+            qs=qs.filter(pk__in=[k for k,x in latest.items() if today<=x.expiry_date<=today+timedelta(days=90)])
         if category: qs=qs.filter(pk__in=[k for k,x in latest.items() if x.category==category])
     return qs.distinct().order_by('last_name','first_name','id'), archived
 
@@ -303,9 +307,14 @@ def license_form(request, lic=None):
     coaches=Coach.objects.filter(is_deleted=False).order_by('last_name','first_name')
     if request.method=='POST':
         form={k:request.POST.get(k,'').strip() for k in ('coach','category','license_number','issue_date')}
+        form['category']=request.POST.get('category_other','').strip() or form['category']
     elif lic: form={'coach':str(lic.coach_id),'category':lic.category,'license_number':lic.license_number,'issue_date':lic.issue_date.isoformat()}
     else: form={'coach':request.GET.get('coach','')}
-    def page(error=None): return render(request,'registry/license_form.html',{'coaches':coaches,'form':form,'license':lic,'error':error})
+    def page(error=None):
+        options=['UEFA Pro','UEFA A','UEFA B','UEFA C']
+        for x in list(License.objects.values_list('category',flat=True))+[form.get('category')]:
+            if x and x not in options: options.append(x)
+        return render(request,'registry/license_form.html',{'coaches':coaches,'form':form,'license':lic,'error':error,'options':options})
     if request.method!='POST': return page()
     if not form['coach'].isdigit(): return page('Məşqçi seçin. Siyahı boşdursa, əvvəlcə məşqçi əlavə edin.')
     coach=get_object_or_404(Coach,pk=form['coach'],is_deleted=False)

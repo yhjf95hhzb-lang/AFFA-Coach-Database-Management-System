@@ -1,4 +1,4 @@
-{% load static %}<!doctype html><html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>{% block title %}AFFA Məşqçi Reyestri{% endblock %}</title><link rel="stylesheet" href="{% static 'registry/app.css' %}?v=2"></head><body><div class="shell">
+{% load static %}<!doctype html><html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>{% block title %}AFFA Məşqçi Reyestri{% endblock %}</title><link rel="stylesheet" href="{% static 'registry/app.css' %}?v=3"></head><body><div class="shell">
 <aside class="sidebar"><a href="/" class="brand"><span class="crest">A</span><span><b>AFFA</b><small>Məşqçi reyestri</small></span></a><nav class="menu">
 <a href="/" class="nav{% if request.path == '/' %} current{% endif %}"><i>🏠</i>Panel</a>
 <a href="/coaches/" class="nav{% if request.path|slice:':9' == '/coaches/' %} current{% endif %}"><i>👤</i>Məşqçilər</a>
