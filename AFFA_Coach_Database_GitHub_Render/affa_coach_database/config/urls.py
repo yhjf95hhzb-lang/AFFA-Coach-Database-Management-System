@@ -13,6 +13,7 @@ urlpatterns = [
     path('healthz/', lambda request: HttpResponse('ok'), name='healthz'),
     path('robots.txt', views.robots_txt, name='robots_txt'),
     path('sitemap.xml', views.sitemap_xml, name='sitemap'),
+    path('admin/appearance/', views.appearance_settings, name='appearance_settings'),
     path('admin/', admin.site.urls),
     path('login/', auth_views.LoginView.as_view(template_name='registry/login.html', authentication_form=LimitedLoginForm), name='login'),
     path('logout/', auth_views.LogoutView.as_view(), name='logout'),
@@ -53,6 +54,5 @@ urlpatterns = [
     path('users/<int:pk>/', views.user_update, name='user_update'),
     path('account/', views.account, name='account'),
     path('integrations/', views.integrations, name='integrations'),
-    path('admin/appearance/', views.appearance_settings, name='appearance_settings'),
     path('api/forms/', views.form_receive, name='form_receive'),
 ]
