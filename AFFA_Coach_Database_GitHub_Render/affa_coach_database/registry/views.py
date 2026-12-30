@@ -316,10 +316,20 @@ def coach_purge(request,pk):
 
 @login_required
 def license_list(request):
-    status=request.GET.get('status')
-    if status in ('active','expiring','expired'): licenses=[x for x in current_licenses() if x.status==status]
-    else: licenses=License.objects.filter(coach__is_deleted=False).select_related('coach')
-    return render(request,'registry/license_list.html',{'licenses':licenses,'status':status})
+    status=request.GET.get('status','')
+    category=request.GET.get('category','').strip()
+    all_licenses=License.objects.filter(coach__is_deleted=False).select_related('coach')
+    category_counts={}
+    for item in all_licenses:
+        category_counts[item.category]=category_counts.get(item.category,0)+1
+    categories=sorted(category_counts, key=lambda value: (value not in ('UEFA Pro','UEFA A','UEFA B','UEFA C'), value.casefold()))
+    if status in ('active','expiring','expired'):
+        licenses=[x for x in current_licenses() if x.status==status]
+    else:
+        licenses=all_licenses
+    if category:
+        licenses=[x for x in licenses if x.category==category]
+    return render(request,'registry/license_list.html',{'licenses':licenses,'status':status,'category':category,'categories':categories,'category_counts':category_counts})
 
 def license_form(request, lic=None):
     coaches=Coach.objects.filter(is_deleted=False).order_by('last_name','first_name')
