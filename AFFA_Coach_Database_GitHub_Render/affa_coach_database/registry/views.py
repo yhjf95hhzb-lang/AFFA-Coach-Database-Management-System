@@ -691,3 +691,16 @@ def backup_download(request):
     response['Content-Disposition'] = f'attachment; filename="affa_backup_{timezone.localtime():%Y-%m-%d_%H%M}.zip"'
     response['Cache-Control'] = 'no-store'
     return response
+
+
+@csrf_exempt
+@require_POST
+def run_notices(request):
+    """Called once a day by an outside scheduler."""
+    from .notify import run
+    token = os.getenv('CRON_TOKEN', '')
+    if not token or not constant_time_compare(request.headers.get('X-Cron-Token', ''), token):
+        return JsonResponse({'ok': False}, status=403)
+    result = run(current_licenses())
+    failed = any(str(x).startswith('error') for x in result.values())
+    return JsonResponse({'ok': not failed, **result}, status=502 if failed else 200)

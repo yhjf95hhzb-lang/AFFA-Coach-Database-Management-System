@@ -310,3 +310,23 @@ class BackupTests(TestCase):
             f.write(raw); f.flush()
             call_command('loaddata', f.name, verbosity=0)
         self.assertEqual(Coach.objects.get().first_name, 'Ali')
+
+
+class NoticeTests(TestCase):
+    def test_notices_need_token_and_are_sent_once(self):
+        import os
+        from datetime import timedelta
+        from unittest import mock
+        from django.utils import timezone
+        from .models import Coach, License
+        coach = Coach.objects.create(first_name='Ali', last_name='Veli')
+        soon = timezone.localdate() + timedelta(days=20)
+        License.objects.create(coach=coach, category='B', issue_date=soon.replace(year=soon.year - 3))
+        env = {'CRON_TOKEN': 't', 'TELEGRAM_BOT_TOKEN': 'a', 'TELEGRAM_CHAT_ID': 'b',
+               'BREVO_API_KEY': 'c', 'EMAIL_FROM': 'd@e.az', 'NOTIFY_EMAILS': 'f@g.az'}
+        with mock.patch.dict(os.environ, env), mock.patch('registry.notify._post') as post:
+            self.assertEqual(self.client.post('/tasks/notify/', secure=True).status_code, 403)
+            for _ in range(2):
+                r = self.client.post('/tasks/notify/', secure=True, HTTP_X_CRON_TOKEN='t')
+                self.assertEqual(r.status_code, 200)
+            self.assertEqual(post.call_count, 2)
