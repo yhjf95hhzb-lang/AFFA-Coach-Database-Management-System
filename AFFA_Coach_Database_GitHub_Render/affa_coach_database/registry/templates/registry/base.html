@@ -1,5 +1,5 @@
-{% load static %}<!doctype html><html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>{% block title %}AFFA Məşqçi Reyestri{% endblock %}</title><link rel="stylesheet" href="{% static 'registry/app.css' %}?v=3"></head><body><div class="shell">
-<aside class="sidebar"><a href="/" class="brand"><span class="crest">A</span><span><b>AFFA</b><small>Məşqçi reyestri</small></span></a><nav class="menu">
+{% load static %}<!doctype html><html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content="CoachBase AZ — məşqçi məlumatlarının, lisenziyaların və peşəkar inkişaf qeydlərinin idarəetmə platforması."><meta name="theme-color" content="#103b3a"><meta name="robots" content="noindex,nofollow"><title>{% block title %}CoachBase AZ{% endblock %}</title><link rel="icon" type="image/svg+xml" href="{% static 'registry/coachbase-icon.svg' %}"><link rel="stylesheet" href="{% static 'registry/app.css' %}?v=4"></head><body><div class="shell">
+<aside class="sidebar"><a href="/" class="brand"><span class="crest">C</span><span><b>CoachBase AZ</b><small>Məşqçi idarəetmə sistemi</small></span></a><nav class="menu">
 <a href="/" class="nav{% if request.path == '/' %} current{% endif %}"><i>🏠</i>Panel</a>
 <a href="/coaches/" class="nav{% if request.path|slice:':9' == '/coaches/' %} current{% endif %}"><i>👤</i>Məşqçilər</a>
 <a href="/licenses/" class="nav{% if request.path|slice:':10' == '/licenses/' %} current{% endif %}"><i>🎓</i>Lisenziyalar</a>
@@ -7,7 +7,10 @@
 {% if user.is_staff %}<a href="/exports/backup.zip" class="nav"><i>💾</i>Ehtiyat nüsxə</a>
 <a href="/custom-fields/" class="nav{% if request.path == '/custom-fields/' %} current{% endif %}"><i>🧩</i>Sahələr</a>
 <a href="/users/" class="nav{% if request.path == '/users/' %} current{% endif %}"><i>🔑</i>Hesablar</a>{% endif %}
+<a href="/feedback/" class="nav{% if request.path == '/feedback/' %} current{% endif %}"><i>💬</i>Rəy və şikayətlər</a>
+<a href="/about/" class="nav{% if request.path == '/about/' %} current{% endif %}"><i>ℹ️</i>Məlumat</a>
 </nav></aside>
 <main class="main"><header class="top"><span class="who"><b>{{ user.username }}</b> <span class="pill {% if user.is_staff %}blue{% endif %}">{% if user.is_staff %}Admin{% else %}İstifadəçi{% endif %}</span></span><span class="rowactions"><a class="textlink" href="/account/">Şifrəm</a><form method="post" action="/logout/">{% csrf_token %}<button class="linkbutton">Çıxış</button></form></span></header>
 {% if messages %}<div class="messages">{% for message in messages %}<div class="{% if message.level_tag == 'error' %}error{% else %}message{% endif %}">{{ message }}</div>{% endfor %}</div>{% endif %}
-{% block content %}{% endblock %}</main></div><script src="{% static 'registry/app.js' %}?v=1"></script></body></html>
+{% block content %}{% endblock %}
+<footer class="muted" style="padding:24px 0 12px;text-align:center;font-size:12px">CoachBase AZ · v1.0.0 · © 2026 Elnur Quliyev</footer></main></div><script src="{% static 'registry/app.js' %}?v=1"></script></body></html>
