@@ -9,5 +9,5 @@ COPY . .
 RUN DJANGO_DEBUG=1 DATABASE_URL= python manage.py makemigrations registry --check --dry-run
 RUN DJANGO_DEBUG=1 DATABASE_URL= python manage.py test registry
 RUN chmod +x /app/entrypoint.sh
-EXPOSE 8000
+EXPOSE 10000
 ENTRYPOINT ["/app/entrypoint.sh"]
