@@ -500,3 +500,10 @@ body{background:var(--cb-admin-page);color:var(--cb-admin-text)}
 .theme-field small{color:#71847a;font-size:12px}
 .theme-field input[type=color]{width:54px;height:42px;border:0;background:transparent;padding:0;cursor:pointer}
 .theme-presets{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}
+
+@media(max-width:860px){
+.sidebar{background:var(--cb-admin-sidebar);border-top-color:color-mix(in srgb,var(--cb-admin-accent) 45%,white)}
+.sidebar .nav{color:var(--cb-admin-text)}
+.sidebar .nav i{color:var(--cb-admin-accent)}
+.sidebar .nav.current,.sidebar .nav:hover{background:color-mix(in srgb,var(--cb-admin-accent) 14%,white);color:var(--cb-admin-text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cb-admin-accent) 35%,white)}
+}
