@@ -35,4 +35,12 @@ if not DEBUG:
     SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO','https')
     SECURE_HSTS_SECONDS=int(os.getenv('SECURE_HSTS_SECONDS','31536000'))
     SESSION_COOKIE_SECURE=True; CSRF_COOKIE_SECURE=True
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
+EMAIL_USE_TLS = True
+EMAIL_HOST_USER = os.getenv('SECURITY_EMAIL_USER', '')
+EMAIL_HOST_PASSWORD = os.getenv('SECURITY_EMAIL_APP_PASSWORD', '')
+DEFAULT_FROM_EMAIL = os.getenv('SECURITY_EMAIL_USER', '')
+SECURITY_ALERT_RECIPIENTS = [x.strip() for x in os.getenv('SECURITY_ALERT_RECIPIENTS', 'quliyevelnur276@gmail.com,elnurguliyev27@gmail.com').split(',') if x.strip()]
 FILE_UPLOAD_MAX_MEMORY_SIZE=10*1024*1024; DATA_UPLOAD_MAX_MEMORY_SIZE=12*1024*1024
