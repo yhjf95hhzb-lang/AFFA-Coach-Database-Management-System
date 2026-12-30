@@ -115,3 +115,25 @@ td{color:#29444c}
 .license-group:hover,.license-group.selected{border-color:#07815b;transform:translateY(-2px);box-shadow:0 10px 24px rgba(8,127,91,.10)}
 .license-group.selected{background:#e8f6ef}
 @media(max-width:600px){.license-filter{align-items:stretch}.license-filter label{width:100%}.license-filter .btn{flex:1}.license-groups{grid-template-columns:repeat(2,minmax(0,1fr))}.license-group{padding:12px}}
+
+
+/* CoachBase AZ: compact, scrollable mobile navigation and consistent forms */
+@media(max-width:860px){
+  .sidebar{overflow-x:auto;overscroll-behavior-x:contain}
+  .menu{width:max-content;min-width:100%;justify-content:flex-start;gap:4px}
+  .nav{flex:0 0 auto;min-width:64px;max-width:92px;min-height:56px;padding:5px 7px;white-space:normal;text-align:center;line-height:1.15}
+  .nav i{font-size:18px;line-height:1.2}
+  .main{padding-left:14px;padding-right:14px;padding-bottom:calc(82px + env(safe-area-inset-bottom))}
+  .pagehead{align-items:flex-start}
+  .pagehead .actions,.pagehead .rowactions{width:100%}
+  .pagehead .actions .btn{flex:1}
+  .formgrid textarea,.uploadbox textarea{width:100%;min-height:104px;max-width:100%;resize:vertical}
+  .formgrid label{min-width:0}
+  .panel{padding:14px;border-radius:13px}
+  .detailgrid{gap:10px}
+}
+@media(max-width:380px){
+  .nav{min-width:58px;font-size:9px;padding-left:4px;padding-right:4px}
+  h1{font-size:22px}
+  .main{padding-left:10px;padding-right:10px}
+}
