@@ -752,7 +752,7 @@ def sitemap_xml(request):
 
 def public_home(request):
     if request.user.is_authenticated:
-        return redirect('dashboard')
+        return coach_list(request)
     return render(request, 'registry/welcome.html')
 
 def robots_txt(request):
