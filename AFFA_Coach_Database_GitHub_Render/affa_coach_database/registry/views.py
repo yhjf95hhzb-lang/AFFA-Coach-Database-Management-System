@@ -710,19 +710,28 @@ def csrf_failure(request, reason=''):
 
 @admin_required
 def backup_download(request):
-    """Everything in one file: accounts, records and uploaded documents."""
-    import zipfile
-    from django.core.management import call_command
-    data = io.StringIO()
-    call_command('dumpdata', 'auth.user', 'registry', stdout=data)
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr('backup.json', data.getvalue())
-    audit(request, 'backup_download', request.user)
-    response = HttpResponse(out.getvalue(), content_type='application/zip')
-    response['Content-Disposition'] = f'attachment; filename="affa_backup_{timezone.localtime():%Y-%m-%d_%H%M}.zip"'
-    response['Cache-Control'] = 'no-store'
-    return response
+    """Download a readable Excel snapshot of registry data (not a restorable binary backup)."""
+    coaches=list(Coach.objects.filter(is_deleted=False).select_related('created_by').prefetch_related('licenses','jobs','trainings','documents','custom_values'))
+    fields=list(CustomField.objects.filter(is_active=True).order_by('id'))
+    coach_rows=[]; license_rows=[]; job_rows=[]; training_rows=[]; document_rows=[]
+    for c in coaches:
+        values={v.field_id:v.value for v in c.custom_values.all()}
+        lic=c.current_license
+        coach_rows.append([c.affa_id,c.first_name,c.last_name,c.father_name,c.birth_date,c.phone,c.email,c.region,c.club,lic.category if lic else '',lic.issue_date if lic else None,lic.expiry_date if lic else None,lic.status if lic else 'Yoxdur']+[values.get(f.id,'') for f in fields])
+        who=[c.affa_id,c.full_name]
+        license_rows.extend([who+[x.category,x.license_number,x.issue_date,x.expiry_date,x.status] for x in c.licenses.all()])
+        job_rows.extend([who+[x.club,x.position,x.start_date,x.end_date] for x in c.jobs.all()])
+        training_rows.extend([who+[x.title,x.date,float(x.hours)] for x in c.trainings.all()])
+        document_rows.extend([who+[d.title,os.path.basename(d.file.name),d.uploaded_at,d.uploaded_by.username if d.uploaded_by else ''] for d in c.documents.all()])
+    accounts=[[x.username,'Admin' if x.is_staff else 'İstifadəçi','Aktiv' if x.is_active else 'Deaktiv'] for x in User.objects.order_by('username')]
+    audit(request,'coach_export',request.user,{'count':len(coaches),'format':'xlsx_backup'})
+    return workbook_response(f'coachbase_az_ehtiyat_{timezone.localdate():%Y-%m-%d}.xlsx',[
+      ('Məşqçilər',['Coach ID','Ad','Soyad','Ata adı','Doğum tarixi','Telefon','E-poçt','Region','Klub','Cari lisenziya','Verilmə','Bitmə','Status']+[f.name for f in fields],coach_rows),
+      ('Lisenziyalar',['Coach ID','Məşqçi','Kateqoriya','Lisenziya №','Verilmə','Bitmə','Status'],license_rows),
+      ('İş yerləri',['Coach ID','Məşqçi','Klub','Vəzifə','Başlama','Bitmə'],job_rows),
+      ('Təlimlər',['Coach ID','Məşqçi','Təlim','Tarix','Saat'],training_rows),
+      ('Sənədlər siyahısı',['Coach ID','Məşqçi','Sənəd','Fayl adı','Yüklənmə tarixi','Yükləyən'],document_rows),
+      ('Hesablar',['İstifadəçi','Rol','Status'],accounts)])
 
 
 @csrf_exempt
