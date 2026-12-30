@@ -718,7 +718,7 @@ def csrf_failure(request, reason=''):
 
 
 @admin_required
-def backup_download(request):
+def backup_excel_download(request):
     """Download a readable Excel snapshot of registry data (not a restorable binary backup)."""
     coaches=list(Coach.objects.filter(is_deleted=False).select_related('created_by').prefetch_related('licenses','jobs','trainings','documents','custom_values'))
     fields=list(CustomField.objects.filter(is_active=True).order_by('id'))
@@ -742,6 +742,23 @@ def backup_download(request):
       ('Sənədlər siyahısı',['Coach ID','Məşqçi','Sənəd','Fayl adı','Yüklənmə tarixi','Yükləyən'],document_rows),
       ('Hesablar',['İstifadəçi','Rol','Status'],accounts)])
 
+
+
+@admin_required
+def backup_download(request):
+    """Legacy complete JSON archive retained for restoration compatibility."""
+    import zipfile
+    from django.core.management import call_command
+    data=io.StringIO()
+    call_command('dumpdata','auth.user','registry',stdout=data)
+    out=io.BytesIO()
+    with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('backup.json',data.getvalue())
+    audit(request,'backup_download',request.user)
+    response=HttpResponse(out.getvalue(),content_type='application/zip')
+    response['Content-Disposition']=f'attachment; filename="coachbase_backup_{timezone.localtime():%Y-%m-%d_%H%M}.zip"'
+    response['Cache-Control']='no-store'
+    return response
 
 @csrf_exempt
 @require_POST
