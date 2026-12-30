@@ -746,3 +746,32 @@ def sitemap_xml(request):
     location = escape(request.build_absolute_uri('/'))
     body = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' + location + '</loc></url></urlset>'
     return HttpResponse(body, content_type='application/xml')
+
+@login_required
+def assistant(request):
+    if request.method == 'POST':
+        question = request.POST.get('question', '').strip()
+        api_key = os.getenv('OPENAI_API_KEY', '')
+        if not question or len(question) > 2000:
+            messages.error(request, 'Sualı daxil edin (ən çox 2000 simvol).')
+        elif not api_key:
+            messages.info(request, 'AI köməkçisi hazırdır, lakin aktivləşməsi üçün Render mühit dəyişənlərinə OPENAI_API_KEY əlavə edilməlidir. API açarını çatda paylaşmayın.')
+        else:
+            import urllib.request
+            payload = {
+                'model': os.getenv('OPENAI_MODEL', 'gpt-4.1-mini'),
+                'input': [
+                    {'role': 'system', 'content': 'Sən CoachBase AZ platformasının Azərbaycan dilində köməkçisisən. İstifadəçiyə sistemin istifadəsini izah et. Şəxsi məşqçi məlumatlarına, FIN, telefon, e-poçt, sənədlərə və verilənlər bazasına çıxışın yoxdur; belə məlumatları istəmə və uydurma. Hüquqi və tibbi qərarlar vermə. Cavabları qısa, aydın və Azərbaycan dilində yaz.'},
+                    {'role': 'user', 'content': question}
+                ],
+                'max_output_tokens': 500
+            }
+            req = urllib.request.Request('https://api.openai.com/v1/responses', data=json.dumps(payload).encode('utf-8'), headers={'Authorization': 'Bearer ' + api_key, 'Content-Type': 'application/json'}, method='POST')
+            try:
+                with urllib.request.urlopen(req, timeout=30) as response:
+                    result = json.loads(response.read().decode('utf-8'))
+                answer = result.get('output_text', '') or 'Cavab alına bilmədi. Bir az sonra yenidən yoxlayın.'
+                return render(request, 'registry/assistant.html', {'question': question, 'answer': answer, 'ai_ready': True})
+            except Exception:
+                messages.error(request, 'AI xidmətinə qoşulmaq mümkün olmadı. API açarını və Render loglarını yoxlayın.')
+    return render(request, 'registry/assistant.html', {'ai_ready': bool(os.getenv('OPENAI_API_KEY'))})
