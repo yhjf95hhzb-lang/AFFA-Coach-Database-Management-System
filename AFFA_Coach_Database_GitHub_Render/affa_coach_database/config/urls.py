@@ -26,6 +26,7 @@ urlpatterns = [
     path('coaches/<int:pk>/edit/', views.coach_edit, name='coach_edit'),
     path('coaches/<int:pk>/restore/', views.coach_restore, name='coach_restore'),
     path('coaches/<int:pk>/delete/', views.coach_delete, name='coach_delete'),
+    path('coaches/<int:pk>/delete-permanent/', views.coach_delete_permanent, name='coach_delete_permanent'),
     path('licenses/', views.license_list, name='license_list'),
     path('licenses/new/', views.license_create, name='license_create'),
     path('imports/', views.import_page, name='import_page'),
