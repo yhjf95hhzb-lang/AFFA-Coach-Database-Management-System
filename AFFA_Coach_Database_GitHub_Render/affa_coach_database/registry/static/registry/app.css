@@ -362,3 +362,85 @@ body{
   .sidebar .nav{font-size:8px}
   .sidebar .nav i{font-size:16px}
 }
+
+
+/* CoachBase AZ — unified desktop/mobile contrast and navigation finish */
+:root{
+  --cb-ink:#17343d;
+  --cb-muted:#61777c;
+  --cb-teal:#087c63;
+  --cb-gold:#d7b66d;
+}
+html{background:#edf3f2}
+body{
+  color:var(--cb-ink);
+  background:
+    radial-gradient(ellipse at 8% 0%,rgba(8,124,99,.075),transparent 34%),
+    radial-gradient(ellipse at 94% 92%,rgba(215,182,109,.09),transparent 30%),
+    linear-gradient(145deg,#f5f8f7 0%,#edf3f2 55%,#f7f9f8 100%);
+  background-attachment:fixed;
+}
+.main{color:var(--cb-ink)}
+.top{
+  color:#526b70;
+  border-bottom-color:#dce7e4;
+}
+.who b{color:#17343d}
+.top .textlink,.top .linkbutton{color:#087c63}
+.main>footer{color:#71858a}
+.panel,.card,.stat,.tablewrap{background:rgba(255,255,255,.97);border-color:#e0e9e6}
+h1,h2{color:#17343d}
+.pagehead p,.muted{color:#61777c}
+input,select,textarea{background:#fff;color:#17343d;border-color:#d5e1dd}
+th{background:#f1f6f4;color:#5d7478}
+td{color:#29464c}
+.filters a{background:#fff;color:#31545a}
+.sidebar{background:linear-gradient(180deg,#082f3a 0%,#10454a 100%)}
+.nav{color:#d0e3dd}
+.nav.current,.nav:hover{background:rgba(215,182,109,.15);color:#fff}
+.nav.current{box-shadow:inset 3px 0 0 #d7b66d}
+@media(max-width:860px){
+  .sidebar{
+    left:0;right:0;bottom:0;width:100%;
+    min-height:0;height:auto;max-height:none;
+    overflow:visible;z-index:1000;
+    padding:8px 8px calc(8px + env(safe-area-inset-bottom));
+    border:0;border-top:1px solid rgba(215,182,109,.5);
+    border-radius:15px 15px 0 0;
+    background:linear-gradient(110deg,#082f3a 0%,#10454a 58%,#0b3541 100%);
+    box-shadow:0 -10px 30px rgba(8,35,42,.24);
+    backdrop-filter:blur(16px);
+  }
+  .sidebar .brand{display:none}
+  .sidebar .menu{
+    display:grid;width:100%;min-width:0;
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    grid-auto-rows:minmax(48px,auto);
+    gap:5px 3px;align-items:stretch;
+  }
+  .sidebar .nav{
+    display:flex;flex-direction:column;justify-content:center;align-items:center;
+    width:100%;min-width:0;max-width:none;min-height:48px;height:100%;
+    padding:5px 2px;gap:4px;border-radius:10px;
+    color:#d8e8e2;font-size:clamp(8px,2.5vw,10px);
+    line-height:1.15;font-weight:700;text-align:center;
+    white-space:normal;overflow-wrap:anywhere;
+  }
+  .sidebar .nav i{width:auto;font-size:17px;line-height:1;color:#e2c77e}
+  .sidebar .nav.current,.sidebar .nav:hover{
+    color:#fff;background:rgba(215,182,109,.17);
+    box-shadow:inset 0 0 0 1px rgba(215,182,109,.38);
+  }
+  .sidebar .nav.current i{color:#f0d995}
+  .main{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
+  .top{color:#dce9e5;border-bottom-color:rgba(255,255,255,.22)}
+  .who b{color:#fff}
+  .top .textlink,.top .linkbutton{color:#d1eadf}
+  .main>footer{color:#6c8184}
+}
+@media(max-width:360px){
+  .sidebar{padding-left:5px;padding-right:5px}
+  .sidebar .menu{gap:4px 2px}
+  .sidebar .nav{font-size:8px;padding-left:1px;padding-right:1px}
+  .sidebar .nav i{font-size:16px}
+}
