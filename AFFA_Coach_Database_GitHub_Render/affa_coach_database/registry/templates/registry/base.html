@@ -4,7 +4,7 @@
 <a href="/coaches/" class="nav{% if request.path|slice:':9' == '/coaches/' %} current{% endif %}"><i>👤</i>Məşqçilər</a>
 <a href="/licenses/" class="nav{% if request.path|slice:':10' == '/licenses/' %} current{% endif %}"><i>🎓</i>Lisenziyalar</a>
 <a href="/imports/" class="nav{% if request.path == '/imports/' %} current{% endif %}"><i>📥</i>İdxal</a>
-{% if user.is_staff %}<a href="/exports/backup.zip" class="nav"><i>💾</i>Ehtiyat nüsxə</a>
+{% if user.is_staff %}<a href="/exports/backup.xlsx" class="nav"><i>💾</i>Ehtiyat nüsxə (Excel)</a>
 <a href="/custom-fields/" class="nav{% if request.path == '/custom-fields/' %} current{% endif %}"><i>🧩</i>Sahələr</a>
 <a href="/users/" class="nav{% if request.path == '/users/' %} current{% endif %}"><i>🔑</i>Hesablar</a>{% endif %}
 <a href="/feedback/" class="nav{% if request.path == '/feedback/' %} current{% endif %}"><i>💬</i>Rəy və şikayətlər</a>
