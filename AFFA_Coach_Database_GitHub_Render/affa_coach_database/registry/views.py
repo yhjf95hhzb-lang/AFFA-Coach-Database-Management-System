@@ -3,6 +3,7 @@ from decimal import Decimal, InvalidOperation
 from datetime import date, datetime, timedelta
 from functools import wraps
 from django.contrib import messages
+from django.core.mail import send_mail
 from django.conf import settings
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.decorators import login_required
@@ -39,7 +40,24 @@ def admin_required(view):
     return login_required(wrapper)
 
 def audit(request, action, obj, details=None):
-    AuditLog.objects.create(actor=request.user if request.user.is_authenticated else None, action=action, object_type=obj.__class__.__name__, object_id=str(obj.pk), details=details or {}, ip_address=request.META.get('REMOTE_ADDR'))
+    ip = request.META.get('REMOTE_ADDR')
+    record = AuditLog.objects.create(actor=request.user if request.user.is_authenticated else None, action=action, object_type=obj.__class__.__name__, object_id=str(obj.pk), details=details or {}, ip_address=ip)
+    try:
+        stamp = timezone.localtime(record.created_at).strftime('%d.%m.%Y %H:%M:%S')
+        actor = request.user.get_username() if request.user.is_authenticated else 'Naməlum istifadəçi'
+        ua = request.META.get('HTTP_USER_AGENT', 'Məlumat yoxdur')[:350]
+        body = (
+            'CoachBase AZ təhlükəsizlik bildirişi\\n\\n'
+            f'İstifadəçi: {actor}\\nƏməliyyat: {action}\\nObyekt: {obj.__class__.__name__} / {obj.pk}\\n'
+            f'IP ünvanı: {ip or "Məlum deyil"}\\nTarix və saat (Bakı): {stamp}\\n'
+            f'Sorğu yolu: {request.path}\\nBrauzer: {ua}\\n'
+            f'Əlavə məlumat: {json.dumps(details or {}, ensure_ascii=False, default=str)[:1500]}'
+        )
+        if settings.SECURITY_ALERT_RECIPIENTS and settings.EMAIL_HOST_USER and settings.EMAIL_HOST_PASSWORD:
+            send_mail(f'[CoachBase AZ] Təhlükəsizlik: {action}', body, settings.DEFAULT_FROM_EMAIL, settings.SECURITY_ALERT_RECIPIENTS, fail_silently=True)
+    except Exception:
+        pass
+    return record
 
 def validation_text(error):
     if not hasattr(error,'message_dict'): return ' '.join(error.messages)
