@@ -7,13 +7,16 @@ from registry.forms import LimitedLoginForm
 
 urlpatterns = [
     path('tasks/notify/', views.run_notices, name='run_notices'),
+    path('', views.public_home, name='public_home'),
+    path('robots.txt', views.robots_txt, name='robots_txt'),
+    path('sitemap.xml', views.sitemap_xml, name='sitemap'),
     path('healthz/', lambda request: HttpResponse('ok'), name='healthz'),
     path('robots.txt', views.robots_txt, name='robots_txt'),
     path('sitemap.xml', views.sitemap_xml, name='sitemap'),
     path('admin/', admin.site.urls),
     path('login/', auth_views.LoginView.as_view(template_name='registry/login.html', authentication_form=LimitedLoginForm), name='login'),
     path('logout/', auth_views.LogoutView.as_view(), name='logout'),
-    path('', views.dashboard, name='dashboard'),
+    path('dashboard/', views.dashboard, name='dashboard'),
     path('about/', views.about, name='about'),
     path('feedback/', views.feedback, name='feedback'),
     path('coaches/', views.coach_list, name='coach_list'),
