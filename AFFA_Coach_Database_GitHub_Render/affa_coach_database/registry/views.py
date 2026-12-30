@@ -368,7 +368,7 @@ def license_form(request, lic=None):
     item.save()
     audit(request,'license_updated' if lic else 'license_issued',item,{'expiry_date':item.expiry_date.isoformat()})
     messages.success(request,f'Lisenziya yadda saxlanıldı. Bitmə tarixi: {item.expiry_date:%d.%m.%Y}.'); return redirect('coach_detail',pk=coach.pk)
-@login_required
+@admin_required
 def license_create(request): return license_form(request)
 @admin_required
 def license_edit(request,pk): return license_form(request,get_object_or_404(License,pk=pk,coach__is_deleted=False))
