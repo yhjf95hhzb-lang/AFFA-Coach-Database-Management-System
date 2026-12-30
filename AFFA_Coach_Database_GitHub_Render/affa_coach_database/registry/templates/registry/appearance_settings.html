@@ -1,0 +1,16 @@
+{% extends 'registry/base.html' %}
+{% block title %}Rəng ayarları · CoachBase AZ{% endblock %}
+{% block content %}
+<section class="pagehead"><div><p class="eyebrow">YALNIZ ADMIN</p><h1>İnterfeys rəngləri</h1><p>Burada seçilən rənglər yadda saxlanılır və bütün istifadəçilərə tətbiq olunur.</p></div></section>
+<form method="post" class="panel theme-settings">{% csrf_token %}
+<div class="theme-grid">
+<label class="theme-field"><span><b>Əsas fon</b><small>Səhifənin ümumi fonu</small></span><input type="color" name="page_bg" value="{{ theme.page_bg }}"></label>
+<label class="theme-field"><span><b>Menyu fonu</b><small>Kompüterdə sol menyu</small></span><input type="color" name="sidebar_bg" value="{{ theme.sidebar_bg }}"></label>
+<label class="theme-field"><span><b>Vurğu rəngi</b><small>Aktiv bölmə və düymələr</small></span><input type="color" name="accent" value="{{ theme.accent }}"></label>
+<label class="theme-field"><span><b>Mətn rəngi</b><small>Əsas yazılar</small></span><input type="color" name="text" value="{{ theme.text }}"></label>
+<label class="theme-field"><span><b>Kart fonu</b><small>Cədvəl və məlumat kartları</small></span><input type="color" name="card_bg" value="{{ theme.card_bg }}"></label>
+</div>
+<div class="theme-presets"><button type="button" class="btn" data-preset="light">Açıq yaşıl</button><button type="button" class="btn" data-preset="mint">Nanə</button><button type="button" class="btn" data-preset="neutral">Açıq boz</button></div>
+<div class="rowactions"><button class="btn primary" type="submit">Rəngləri yadda saxla</button><a class="btn" href="/dashboard/">Ləğv et</a></div></form>
+<script>(()=>{const f=document.querySelector('.theme-settings');if(!f)return;const p={light:['#f1f7f2','#e8f3eb','#4f9465','#23483b','#ffffff'],mint:['#effaf6','#dff3e9','#269b78','#20483d','#ffffff'],neutral:['#f4f6f5','#e8eeeb','#588b73','#293f38','#ffffff']};const k=['page_bg','sidebar_bg','accent','text','card_bg'];f.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>p[b.dataset.preset].forEach((v,i)=>f.elements[k[i]].value=v)));})();</script>
+{% endblock %}
