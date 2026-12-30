@@ -308,6 +308,19 @@ def coach_delete(request,pk):
     c=get_object_or_404(Coach,pk=pk,is_deleted=False); c.is_deleted=True; c.save(update_fields=['is_deleted','updated_at']); audit(request,'coach_soft_deleted',c); messages.success(request,'Məşqçi arxivə köçürüldü. Arxivdən bərpa etmək və ya həmişəlik silmək olar.'); return redirect('coach_list')
 @admin_required
 @require_POST
+def coach_delete_permanent(request,pk):
+    c=get_object_or_404(Coach,pk=pk,is_deleted=False)
+    with transaction.atomic():
+        audit(request,'coach_deleted',c,{'affa_id':c.affa_id,'name':c.full_name,'permanent':True})
+        for d in c.documents.all(): d.file.delete(save=False)
+        if c.photo: c.photo.delete(save=False)
+        c.licenses.all().delete()
+        c.delete()
+    messages.success(request,'Məşqçi və ona bağlı qeydlər həmişəlik silindi.')
+    return redirect('coach_list')
+
+@admin_required
+@require_POST
 def coach_restore(request,pk):
     c=get_object_or_404(Coach,pk=pk,is_deleted=True)
     dup=fin_duplicate(c.fin_reference,c.pk)
