@@ -17,6 +17,7 @@ urlpatterns = [
     path('login/', auth_views.LoginView.as_view(template_name='registry/login.html', authentication_form=LimitedLoginForm), name='login'),
     path('logout/', auth_views.LogoutView.as_view(), name='logout'),
     path('dashboard/', views.dashboard, name='dashboard'),
+    path('assistant/', views.assistant, name='assistant'),
     path('about/', views.about, name='about'),
     path('feedback/', views.feedback, name='feedback'),
     path('coaches/', views.coach_list, name='coach_list'),
