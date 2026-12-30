@@ -197,7 +197,11 @@ def dashboard(request):
     stats={'coaches':coaches.count(),'active':sum(x.status!='expired' for x in licenses),'expired':sum(x.status=='expired' for x in licenses),'none':coaches.filter(licenses__isnull=True).count()}
     attention=sorted((x for x in licenses if x.expiry_date<=today+timedelta(days=90)),key=lambda x:x.expiry_date)
     stats['soon']=sum(x.expiry_date>=today for x in attention)
-    return render(request,'registry/dashboard.html',{'stats':stats,'attention':attention[:20],'recent':coaches.order_by('-created_at')[:5],'temporary_db':not settings.DEBUG and settings.DATABASES['default']['ENGINE'].endswith('sqlite3')})
+    category_counts={}
+    for item in licenses:
+        category_counts[item.category]=category_counts.get(item.category,0)+1
+    category_items=sorted(category_counts.items(),key=lambda pair:(pair[0] not in ('UEFA Pro','UEFA A','UEFA B','UEFA C'),pair[0].casefold()))
+    return render(request,'registry/dashboard.html',{'stats':stats,'attention':attention[:20],'recent':coaches.order_by('-created_at')[:5],'category_items':category_items,'temporary_db':not settings.DEBUG and settings.DATABASES['default']['ENGINE'].endswith('sqlite3')})
 
 STATUSES=[('valid','Etibarlı'),('soon','90 günə bitir'),('active','Aktiv'),('expiring','30 günə bitir'),('expired','Bitib'),('none','Lisenziyasız')]
 
