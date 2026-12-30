@@ -704,3 +704,30 @@ def run_notices(request):
     result = run(current_licenses())
     failed = any(str(x).startswith('error') for x in result.values())
     return JsonResponse({'ok': not failed, **result}, status=502 if failed else 200)
+
+
+@login_required
+def about(request):
+    return render(request, 'registry/about.html', {'app_version': '1.0.0', 'release_date': '30.12.2026'})
+
+@login_required
+def feedback(request):
+    if request.method == 'POST':
+        kind = request.POST.get('kind', 'suggestion')
+        subject = request.POST.get('subject', '').strip()
+        body = request.POST.get('body', '').strip()
+        if kind not in ('suggestion', 'complaint') or not subject or not body or len(subject) > 160 or len(body) > 5000:
+            messages.error(request, 'Mövzu və mətn daxil edin. Mətn 5000 simvoldan çox olmamalıdır.')
+        else:
+            AuditLog.objects.create(actor=request.user, action='user_feedback', object_type='Feedback', object_id=str(request.user.pk), details={'kind': kind, 'subject': subject, 'body': body}, ip_address=request.META.get('REMOTE_ADDR'))
+            messages.success(request, 'Rəyiniz qeydə alındı. Təşəkkür edirik.')
+            return redirect('feedback')
+    return render(request, 'registry/feedback.html')
+
+def robots_txt(request):
+    # The registry is an authenticated private application; keep search crawlers out.
+    return HttpResponse('User-agent: *\\nDisallow: /\\n', content_type='text/plain')
+
+def sitemap_xml(request):
+    # Do not expose authenticated registry routes in a public sitemap.
+    return HttpResponse('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>', content_type='application/xml')
