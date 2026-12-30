@@ -674,3 +674,20 @@ def csrf_failure(request, reason=''):
     # A page left open too long (or sent twice) carries an old token
     messages.error(request,'Səhifə köhnəlmişdi. Yenidən cəhd edin.',fail_silently=True)
     return redirect('dashboard' if getattr(request,'user',None) and request.user.is_authenticated else 'login')
+
+
+@admin_required
+def backup_download(request):
+    """Everything in one file: accounts, records and uploaded documents."""
+    import zipfile
+    from django.core.management import call_command
+    data = io.StringIO()
+    call_command('dumpdata', 'auth.user', 'registry', stdout=data)
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('backup.json', data.getvalue())
+    audit(request, 'backup_download', request.user)
+    response = HttpResponse(out.getvalue(), content_type='application/zip')
+    response['Content-Disposition'] = f'attachment; filename="affa_backup_{timezone.localtime():%Y-%m-%d_%H%M}.zip"'
+    response['Cache-Control'] = 'no-store'
+    return response

@@ -4,7 +4,8 @@
 <a href="/coaches/" class="nav{% if request.path|slice:':9' == '/coaches/' %} current{% endif %}"><i>👤</i>Məşqçilər</a>
 <a href="/licenses/" class="nav{% if request.path|slice:':10' == '/licenses/' %} current{% endif %}"><i>🎓</i>Lisenziyalar</a>
 <a href="/imports/" class="nav{% if request.path == '/imports/' %} current{% endif %}"><i>📥</i>İdxal</a>
-{% if user.is_staff %}<a href="/custom-fields/" class="nav{% if request.path == '/custom-fields/' %} current{% endif %}"><i>🧩</i>Sahələr</a>
+{% if user.is_staff %}<a href="/exports/backup.zip" class="nav"><i>💾</i>Ehtiyat nüsxə</a>
+<a href="/custom-fields/" class="nav{% if request.path == '/custom-fields/' %} current{% endif %}"><i>🧩</i>Sahələr</a>
 <a href="/users/" class="nav{% if request.path == '/users/' %} current{% endif %}"><i>🔑</i>Hesablar</a>{% endif %}
 </nav></aside>
 <main class="main"><header class="top"><span class="who"><b>{{ user.username }}</b> <span class="pill {% if user.is_staff %}blue{% endif %}">{% if user.is_staff %}Admin{% else %}İstifadəçi{% endif %}</span></span><span class="rowactions"><a class="textlink" href="/account/">Şifrəm</a><form method="post" action="/logout/">{% csrf_token %}<button class="linkbutton">Çıxış</button></form></span></header>
