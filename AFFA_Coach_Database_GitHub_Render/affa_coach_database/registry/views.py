@@ -753,22 +753,6 @@ def backup_excel_download(request):
 
 
 
-@admin_required
-def backup_download(request):
-    """Legacy complete JSON archive retained for restoration compatibility."""
-    import zipfile
-    from django.core.management import call_command
-    data=io.StringIO()
-    call_command('dumpdata','auth.user','registry',stdout=data)
-    out=io.BytesIO()
-    with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr('backup.json',data.getvalue())
-    audit(request,'backup_download',request.user)
-    response=HttpResponse(out.getvalue(),content_type='application/zip')
-    response['Content-Disposition']=f'attachment; filename="coachbase_backup_{timezone.localtime():%Y-%m-%d_%H%M}.zip"'
-    response['Cache-Control']='no-store'
-    return response
-
 @csrf_exempt
 @require_POST
 def run_notices(request):
