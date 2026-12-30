@@ -25,7 +25,7 @@ from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 from .excel import workbook_response
 from .extract import TEXT_EXT, field_for, parse_text, plain, text_from
-from .models import Coach, License, CoachDocument, CustomField, CustomFieldValue, AuditLog, ImportBatch, Employment, Training, LicenseCategory
+from .models import Coach, License, CoachDocument, CustomField, CustomFieldValue, AuditLog, ImportBatch, Employment, Training, LicenseCategory, StoredFile
 from .security_notifications import send_security_email
 
 NAMES=['first_name','last_name','father_name','birth_date','fin_reference','phone','email','region','club','notes']
@@ -738,6 +738,26 @@ def csrf_failure(request, reason=''):
     messages.error(request,'Səhifə köhnəlmişdi. Yenidən cəhd edin.',fail_silently=True)
     return redirect('dashboard' if getattr(request,'user',None) and request.user.is_authenticated else 'login')
 
+
+@admin_required
+def appearance_settings(request):
+    defaults = {'page_bg':'#f1f7f2','sidebar_bg':'#e8f3eb','accent':'#4f9465','text':'#23483b','card_bg':'#ffffff'}
+    stored = StoredFile.objects.filter(name='coachbase_ui_theme.json').first()
+    try:
+        theme = {**defaults, **(json.loads(bytes(stored.content).decode('utf-8')) if stored else {})}
+    except Exception:
+        theme = defaults.copy()
+    if request.method == 'POST':
+        candidate = {key: request.POST.get(key, defaults[key]).strip() for key in defaults}
+        valid = all(len(value)==7 and value.startswith('#') and all(c in '0123456789abcdefABCDEF' for c in value[1:]) for value in candidate.values())
+        if not valid:
+            messages.error(request, 'Rəng kodu düzgün deyil. HEX formatından istifadə edin.')
+        else:
+            StoredFile.objects.update_or_create(name='coachbase_ui_theme.json', defaults={'content':json.dumps(candidate).encode('utf-8')})
+            audit(request, 'appearance_theme_updated', request.user, {'theme':candidate})
+            messages.success(request, 'Rənglər yadda saxlanıldı və bütün istifadəçilərə tətbiq olundu.')
+            return redirect('appearance_settings')
+    return render(request, 'registry/appearance_settings.html', {'theme':theme})
 
 @admin_required
 def backup_excel_download(request):
