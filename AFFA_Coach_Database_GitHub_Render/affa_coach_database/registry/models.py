@@ -48,6 +48,12 @@ class CoachDocument(models.Model):
     title=models.CharField(max_length=180); file=models.FileField(upload_to='coach-documents/%Y/%m/',validators=[FileExtensionValidator(['pdf','png','jpg','jpeg','doc','docx','xlsx'])])
     uploaded_at=models.DateTimeField(auto_now_add=True); uploaded_by=models.ForeignKey(User,null=True,on_delete=models.SET_NULL)
 
+
+class LicenseCategory(models.Model):
+    name=models.CharField(max_length=40,unique=True)
+    created_at=models.DateTimeField(auto_now_add=True)
+    def __str__(self): return self.name
+
 class CustomField(models.Model):
     FIELD_TYPES=[('text','Mətn'),('date','Tarix'),('number','Rəqəm'),('email','E-poçt'),('phone','Telefon')]
     name=models.CharField(max_length=80,unique=True); slug=models.SlugField(max_length=90,unique=True); field_type=models.CharField(max_length=12,choices=FIELD_TYPES,default='text'); is_active=models.BooleanField(default=True); created_at=models.DateTimeField(auto_now_add=True)
