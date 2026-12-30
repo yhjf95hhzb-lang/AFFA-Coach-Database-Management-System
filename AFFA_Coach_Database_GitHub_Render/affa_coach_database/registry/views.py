@@ -329,7 +329,7 @@ def license_list(request):
         licenses=all_licenses
     if category:
         licenses=[x for x in licenses if x.category==category]
-    return render(request,'registry/license_list.html',{'licenses':licenses,'status':status,'category':category,'categories':categories,'category_counts':category_counts})
+    return render(request,'registry/license_list.html',{'licenses':licenses,'status':status,'category':category,'categories':categories,'category_counts':category_counts,'category_items':[(name,category_counts[name]) for name in categories]})
 
 def license_form(request, lic=None):
     coaches=Coach.objects.filter(is_deleted=False).order_by('last_name','first_name')
