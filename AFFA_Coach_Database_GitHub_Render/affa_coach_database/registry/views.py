@@ -194,6 +194,9 @@ def current_licenses():
 @login_required
 def dashboard(request):
     coaches=Coach.objects.filter(is_deleted=False); licenses=current_licenses(); today=timezone.localdate()
+    if not request.user.is_staff:
+        coaches=coaches.filter(created_by=request.user)
+        licenses=[x for x in licenses if x.coach.created_by_id==request.user.id]
     stats={'coaches':coaches.count(),'active':sum(x.status!='expired' for x in licenses),'expired':sum(x.status=='expired' for x in licenses),'none':coaches.filter(licenses__isnull=True).count()}
     attention=sorted((x for x in licenses if x.expiry_date<=today+timedelta(days=90)),key=lambda x:x.expiry_date)
     stats['soon']=sum(x.expiry_date>=today for x in attention)
@@ -209,6 +212,7 @@ def filtered_coaches(request):
     archived=request.user.is_staff and request.GET.get('archived')=='1'
     get=lambda k: request.GET.get(k,'').strip()
     qs=Coach.objects.filter(is_deleted=archived)
+    if not request.user.is_staff: qs=qs.filter(created_by=request.user)
     for word in get('q').split():
         qs=qs.filter(Q(affa_id__icontains=word)|Q(first_name__icontains=word)|Q(last_name__icontains=word)|Q(father_name__icontains=word)|Q(fin_reference__icontains=word)|Q(phone__icontains=word)|Q(club__icontains=word)|Q(custom_values__value__icontains=word))
     if get('region'): qs=qs.filter(region__icontains=get('region'))
@@ -233,9 +237,9 @@ def coach_list(request):
     categories=sorted(set(License.objects.values_list('category',flat=True)))
     return render(request,'registry/coach_list.html',{'coaches':page,'page':page,'params':params.urlencode(),'q':request.GET.get('q','').strip(),'region':request.GET.get('region','').strip(),'status':request.GET.get('status',''),'category':request.GET.get('category',''),'statuses':STATUSES,'categories':categories,'archived':archived,'total':page.paginator.count})
 
-@login_required
+@admin_required
 def coach_create(request): return coach_form(request)
-@login_required
+@admin_required
 def coach_edit(request,pk): return coach_form(request,get_object_or_404(Coach,pk=pk,is_deleted=False))
 
 ACTIONS={'coach_saved':'Məlumat yadda saxlanıldı','coach_soft_deleted':'Arxivə köçürüldü','coach_restored':'Bərpa edildi','license_issued':'Lisenziya əlavə edildi','license_updated':'Lisenziya dəyişdirildi','license_deleted':'Lisenziya silindi','document_uploaded':'Sənəd yükləndi','document_deleted':'Sənəd silindi','job_added':'İş yeri əlavə edildi','job_deleted':'İş yeri silindi','training_added':'Təlim əlavə edildi','training_deleted':'Təlim silindi'}
@@ -243,6 +247,7 @@ ACTIONS={'coach_saved':'Məlumat yadda saxlanıldı','coach_soft_deleted':'Arxiv
 @login_required
 def coach_detail(request,pk):
     coach=get_object_or_404(Coach,pk=pk,is_deleted=False)
+    if not request.user.is_staff and coach.created_by_id!=request.user.id: raise Http404
     extra=coach.custom_values.filter(field__is_active=True).exclude(value='').select_related('field').order_by('field_id')
     since=timezone.localdate()-timedelta(days=3*365+1)
     hours=sum((t.hours for t in coach.trainings.filter(date__gte=since)),Decimal('0'))
@@ -255,6 +260,7 @@ def coach_detail(request,pk):
 @login_required
 def coach_photo(request,pk):
     coach=get_object_or_404(Coach,pk=pk)
+    if not request.user.is_staff and coach.created_by_id!=request.user.id: raise Http404
     if not coach.photo or (coach.is_deleted and not request.user.is_staff): raise Http404
     try: handle=coach.photo.open('rb')
     except FileNotFoundError: raise Http404
@@ -282,13 +288,13 @@ def delete_record(request,pk,model,action):
     audit(request,action,item,{'coach_id':coach_id}); item.delete()
     messages.success(request,'Silindi.'); return redirect('coach_detail',pk=coach_id)
 
-@login_required
+@admin_required
 @require_POST
 def job_add(request,pk): return add_record(request,pk,Employment,('club','position','start_date','end_date'),'job_added')
 @admin_required
 @require_POST
 def job_delete(request,pk): return delete_record(request,pk,Employment,'job_deleted')
-@login_required
+@admin_required
 @require_POST
 def training_add(request,pk): return add_record(request,pk,Training,('title','date','hours'),'training_added')
 @admin_required
@@ -323,12 +329,14 @@ def license_list(request):
     status=request.GET.get('status','')
     category=request.GET.get('category','').strip()
     all_licenses=License.objects.filter(coach__is_deleted=False).select_related('coach')
+    if not request.user.is_staff: all_licenses=all_licenses.filter(coach__created_by=request.user)
     category_counts={}
     for item in current_licenses():
+        if not request.user.is_staff and item.coach.created_by_id!=request.user.id: continue
         category_counts[item.category]=category_counts.get(item.category,0)+1
     categories=sorted(category_counts, key=lambda value: (value not in ('UEFA Pro','UEFA A','UEFA B','UEFA C'), value.casefold()))
     if status in ('active','expiring','expired'):
-        licenses=[x for x in current_licenses() if x.status==status]
+        licenses=[x for x in current_licenses() if x.status==status and (request.user.is_staff or x.coach.created_by_id==request.user.id)]
     else:
         licenses=all_licenses
     if category:
@@ -608,7 +616,7 @@ def custom_field_update(request,pk):
         else: f.name=name; f.save(update_fields=['name']); audit(request,'custom_field_renamed',f); messages.success(request,'Sahənin adı dəyişdirildi.')
     return redirect('custom_fields')
 
-@login_required
+@admin_required
 @require_POST
 def document_upload(request,pk):
     coach=get_object_or_404(Coach,pk=pk,is_deleted=False)
@@ -643,6 +651,7 @@ def document_upload(request,pk):
 @login_required
 def document_download(request,pk):
     d=get_object_or_404(CoachDocument,pk=pk)
+    if not request.user.is_staff and d.coach.created_by_id!=request.user.id: raise Http404
     if not d.file or (d.coach.is_deleted and not request.user.is_staff): raise Http404
     try: handle=d.file.open('rb')
     except FileNotFoundError: raise Http404
