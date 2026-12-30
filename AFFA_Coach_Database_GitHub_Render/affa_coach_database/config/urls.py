@@ -7,7 +7,7 @@ from registry.forms import LimitedLoginForm
 
 urlpatterns = [
     path('tasks/notify/', views.run_notices, name='run_notices'),
-    path('', views.public_home, name='public_home'),
+    path('', views.dashboard, name='public_home'),
     path('robots.txt', views.robots_txt, name='robots_txt'),
     path('sitemap.xml', views.sitemap_xml, name='sitemap'),
     path('healthz/', lambda request: HttpResponse('ok'), name='healthz'),
