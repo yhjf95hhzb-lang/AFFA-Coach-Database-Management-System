@@ -1,10 +1,46 @@
 import json
+import os
+import urllib.request
+import urllib.error
 from django.contrib.auth.signals import user_logged_in, user_login_failed, user_logged_out
 from django.core.mail import send_mail
 from django.conf import settings
 from django.dispatch import receiver
 from django.utils import timezone
 from .models import AuditLog
+
+def send_security_email(subject, body):
+    """Send through Resend when configured; fall back to SMTP if available."""
+    recipients = getattr(settings, 'SECURITY_ALERT_RECIPIENTS', [])
+    if not recipients:
+        return False
+    resend_key = os.getenv('RESEND_API_KEY', '').strip()
+    sender = os.getenv('EMAIL_FROM', '').strip()
+    if resend_key and sender:
+        payload = json.dumps({
+            'from': sender,
+            'to': recipients,
+            'subject': subject,
+            'text': body,
+        }).encode('utf-8')
+        request = urllib.request.Request(
+            'https://api.resend.com/emails',
+            data=payload,
+            headers={'Authorization': 'Bearer ' + resend_key, 'Content-Type': 'application/json'},
+            method='POST',
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                return 200 <= response.status < 300
+        except Exception:
+            return False
+    if settings.EMAIL_HOST_USER and settings.EMAIL_HOST_PASSWORD:
+        try:
+            return send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, recipients, fail_silently=True) > 0
+        except Exception:
+            return False
+    return False
+
 
 def request_ip(request):
     if not request:
@@ -21,18 +57,14 @@ def notify(event, username, request=None, extra=None):
     if extra:
         details.update(extra)
     AuditLog.objects.create(actor=None, action=event, object_type='Authentication', object_id=username[:80] or 'unknown', details=details, ip_address=ip)
-    if settings.SECURITY_ALERT_RECIPIENTS and settings.EMAIL_HOST_USER and settings.EMAIL_HOST_PASSWORD:
-        body = (
-            'CoachBase AZ — Təhlükəsizlik bildirişi\\n\\n'
-            f'Hadisə: {event}\\nHesab: {username or "Naməlum"}\\n'
-            f'IP ünvanı: {ip or "Məlum deyil"}\\nTarix və saat (Bakı): {now}\\n'
-            f'Səhifə: {path}\\nBrauzer: {agent}\\n'
-            'Qeyd: IP əsasında məkan yalnız təxmini müəyyən edilə bilər.'
-        )
-        try:
-            send_mail('[CoachBase AZ] ' + event, body, settings.DEFAULT_FROM_EMAIL, settings.SECURITY_ALERT_RECIPIENTS, fail_silently=True)
-        except Exception:
-            pass
+    body = (
+        'CoachBase AZ — Təhlükəsizlik bildirişi\n\n'
+        f'Hadisə: {event}\nHesab: {username or "Naməlum"}\n'
+        f'IP ünvanı: {ip or "Məlum deyil"}\nTarix və saat (Bakı): {now}\n'
+        f'Səhifə: {path}\nBrauzer: {agent}\n'
+        'Qeyd: IP əsasında məkan yalnız təxmini müəyyən edilə bilər.'
+    )
+    send_security_email('[CoachBase AZ] ' + event, body)
 
 @receiver(user_logged_in)
 def login_success(sender, request, user, **kwargs):
