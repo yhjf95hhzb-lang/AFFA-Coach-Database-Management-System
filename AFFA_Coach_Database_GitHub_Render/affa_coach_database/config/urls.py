@@ -53,5 +53,6 @@ urlpatterns = [
     path('users/<int:pk>/', views.user_update, name='user_update'),
     path('account/', views.account, name='account'),
     path('integrations/', views.integrations, name='integrations'),
+    path('admin/appearance/', views.appearance_settings, name='appearance_settings'),
     path('api/forms/', views.form_receive, name='form_receive'),
 ]
