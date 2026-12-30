@@ -1,0 +1,6 @@
+{% extends 'registry/base.html' %}{% block title %}Rəy və şikayətlər · CoachBase AZ{% endblock %}{% block content %}
+<div class="pagehead"><h1>Rəy və şikayətlər</h1></div><section class="panel"><p class="muted">Təklifinizi və ya qarşılaşdığınız problemi bu bölmədən göndərin. Müraciət sistemdə qeydə alınacaq.</p>
+<form method="post">{% csrf_token %}<label for="kind">Müraciətin növü</label><select id="kind" name="kind"><option value="suggestion">Təklif</option><option value="complaint">Şikayət</option></select>
+<label for="subject">Mövzu</label><input id="subject" name="subject" maxlength="160" required>
+<label for="body">Müraciətin mətni</label><textarea id="body" name="body" rows="7" maxlength="5000" required></textarea>
+<button class="btn primary" type="submit">Göndər</button></form></section>{% endblock %}
