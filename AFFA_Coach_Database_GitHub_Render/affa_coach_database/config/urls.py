@@ -31,7 +31,6 @@ urlpatterns = [
     path('imports/', views.import_page, name='import_page'),
     path('imports/upload/', views.import_upload, name='import_upload'),
     path('exports/backup.xlsx', views.backup_excel_download, name='backup_excel_download'),
-    path('exports/backup.zip', views.backup_download, name='backup_download'),
     path('exports/coaches.xlsx', views.export_excel, name='export_excel'),
     path('custom-fields/', views.custom_fields, name='custom_fields'),
     path('coaches/<int:pk>/documents/upload/', views.document_upload, name='document_upload'),
