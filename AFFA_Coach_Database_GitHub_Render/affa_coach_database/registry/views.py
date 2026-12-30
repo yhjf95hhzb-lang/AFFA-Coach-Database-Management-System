@@ -324,7 +324,7 @@ def license_list(request):
     category=request.GET.get('category','').strip()
     all_licenses=License.objects.filter(coach__is_deleted=False).select_related('coach')
     category_counts={}
-    for item in all_licenses:
+    for item in current_licenses():
         category_counts[item.category]=category_counts.get(item.category,0)+1
     categories=sorted(category_counts, key=lambda value: (value not in ('UEFA Pro','UEFA A','UEFA B','UEFA C'), value.casefold()))
     if status in ('active','expiring','expired'):
