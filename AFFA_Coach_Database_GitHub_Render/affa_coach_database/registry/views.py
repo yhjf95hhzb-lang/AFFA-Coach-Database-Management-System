@@ -25,7 +25,7 @@ from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 from .excel import workbook_response
 from .extract import TEXT_EXT, field_for, parse_text, plain, text_from
-from .models import Coach, License, CoachDocument, CustomField, CustomFieldValue, AuditLog, ImportBatch, Employment, Training
+from .models import Coach, License, CoachDocument, CustomField, CustomFieldValue, AuditLog, ImportBatch, Employment, Training, LicenseCategory
 from .security_notifications import send_security_email
 
 NAMES=['first_name','last_name','father_name','birth_date','fin_reference','phone','email','region','club','notes']
@@ -353,7 +353,7 @@ def license_form(request, lic=None):
     else: form={'coach':request.GET.get('coach','')}
     def page(error=None):
         options=['UEFA Pro','UEFA A','UEFA B','UEFA C']
-        for x in list(License.objects.values_list('category',flat=True))+[form.get('category')]:
+        for x in list(LicenseCategory.objects.values_list('name',flat=True))+list(License.objects.values_list('category',flat=True))+[form.get('category')]:
             if x and x not in options: options.append(x)
         return render(request,'registry/license_form.html',{'coaches':coaches,'form':form,'license':lic,'error':error,'options':options})
     if request.method!='POST': return page()
@@ -592,13 +592,20 @@ def export_excel(request):
 def custom_fields(request):
     if request.method=='POST':
         name=request.POST.get('name','').strip()
-        if name and len(name)<=80:
+        if request.POST.get('kind')=='license_category':
+            if name and len(name)<=40:
+                item,created=LicenseCategory.objects.get_or_create(name=name)
+                if created: audit(request,'license_category_created',item); messages.success(request,'Lisenziya kateqoriyası əlavə edildi.')
+                else: messages.info(request,'Bu kateqoriya artıq mövcuddur.')
+            else: messages.error(request,'Kateqoriya adı 1–40 simvol olmalıdır.')
+        elif name and len(name)<=80:
             f,created=field_by_name(name,request.POST.get('field_type','text'))
-            if created: audit(request,'custom_field_created',f); messages.success(request,'Sahə yaradıldı.')
+            if created: audit(request,'custom_field_created',f); messages.success(request,'Xüsusi sahə yaradıldı.')
             else: messages.info(request,'Bu adda sahə artıq var.')
         else: messages.error(request,'Sahə adı 1–80 simvol olmalıdır.')
         return redirect('custom_fields')
-    return render(request,'registry/custom_fields.html',{'fields':CustomField.objects.all().order_by('name'),'types':CustomField.FIELD_TYPES})
+    categories=sorted(set(LicenseCategory.objects.values_list('name',flat=True))|set(License.objects.values_list('category',flat=True)))
+    return render(request,'registry/custom_fields.html',{'fields':CustomField.objects.all().order_by('name'),'types':CustomField.FIELD_TYPES,'categories':categories})
 @admin_required
 @require_POST
 def custom_field_update(request,pk):
