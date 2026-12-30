@@ -731,3 +731,18 @@ def robots_txt(request):
 def sitemap_xml(request):
     # Do not expose authenticated registry routes in a public sitemap.
     return HttpResponse('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>', content_type='application/xml')
+
+def public_home(request):
+    if request.user.is_authenticated:
+        return redirect('dashboard')
+    return render(request, 'registry/welcome.html')
+
+def robots_txt(request):
+    body = 'User-agent: *\\nAllow: /\\nDisallow: /coaches/\\nDisallow: /licenses/\\nDisallow: /imports/\\nDisallow: /users/\\nDisallow: /account/\\nDisallow: /admin/\\nSitemap: ' + request.build_absolute_uri('/sitemap.xml') + '\\n'
+    return HttpResponse(body, content_type='text/plain')
+
+def sitemap_xml(request):
+    from xml.sax.saxutils import escape
+    location = escape(request.build_absolute_uri('/'))
+    body = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' + location + '</loc></url></urlset>'
+    return HttpResponse(body, content_type='application/xml')
