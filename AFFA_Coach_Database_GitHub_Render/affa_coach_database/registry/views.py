@@ -26,6 +26,7 @@ from django.views.decorators.http import require_POST
 from .excel import workbook_response
 from .extract import TEXT_EXT, field_for, parse_text, plain, text_from
 from .models import Coach, License, CoachDocument, CustomField, CustomFieldValue, AuditLog, ImportBatch, Employment, Training
+from .security_notifications import send_security_email
 
 NAMES=['first_name','last_name','father_name','birth_date','fin_reference','phone','email','region','club','notes']
 LABELS={'first_name':'Ad','last_name':'Soyad','father_name':'Atasının adı','birth_date':'Doğum tarixi','fin_reference':'FIN','phone':'Telefon','email':'E-poçt','region':'Region','club':'Klub','notes':'Qeydlər','category':'Kateqoriya','license_number':'Lisenziya nömrəsi','title':'Ad','position':'Vəzifə','start_date':'Başlama','end_date':'Bitmə','date':'Tarix','hours':'Saat'}
@@ -47,14 +48,13 @@ def audit(request, action, obj, details=None):
         actor = request.user.get_username() if request.user.is_authenticated else 'Naməlum istifadəçi'
         ua = request.META.get('HTTP_USER_AGENT', 'Məlumat yoxdur')[:350]
         body = (
-            'CoachBase AZ təhlükəsizlik bildirişi\\n\\n'
-            f'İstifadəçi: {actor}\\nƏməliyyat: {action}\\nObyekt: {obj.__class__.__name__} / {obj.pk}\\n'
-            f'IP ünvanı: {ip or "Məlum deyil"}\\nTarix və saat (Bakı): {stamp}\\n'
-            f'Sorğu yolu: {request.path}\\nBrauzer: {ua}\\n'
+            'CoachBase AZ təhlükəsizlik bildirişi\n\n'
+            f'İstifadəçi: {actor}\nƏməliyyat: {action}\nObyekt: {obj.__class__.__name__} / {obj.pk}\n'
+            f'IP ünvanı: {ip or "Məlum deyil"}\nTarix və saat (Bakı): {stamp}\n'
+            f'Sorğu yolu: {request.path}\nBrauzer: {ua}\n'
             f'Əlavə məlumat: {json.dumps(details or {}, ensure_ascii=False, default=str)[:1500]}'
         )
-        if settings.SECURITY_ALERT_RECIPIENTS and settings.EMAIL_HOST_USER and settings.EMAIL_HOST_PASSWORD:
-            send_mail(f'[CoachBase AZ] Təhlükəsizlik: {action}', body, settings.DEFAULT_FROM_EMAIL, settings.SECURITY_ALERT_RECIPIENTS, fail_silently=True)
+        send_security_email(f'[CoachBase AZ] Təhlükəsizlik: {action}', body)
     except Exception:
         pass
     return record
