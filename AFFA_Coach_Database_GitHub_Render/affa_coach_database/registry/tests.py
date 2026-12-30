@@ -294,23 +294,12 @@ class SecurityTests(TestCase):
 
 
 class BackupTests(TestCase):
-    def test_backup_is_admin_only_and_restores(self):
-        import io, json, tempfile, zipfile
+    def test_zip_backup_endpoint_is_removed(self):
         from django.contrib.auth.models import User
-        from django.core.management import call_command
-        from .models import Coach
         self.client.force_login(User.objects.create_user('plain2', password='x'))
-        self.assertEqual(self.client.get('/exports/backup.zip', secure=True).status_code, 403)
+        self.assertEqual(self.client.get('/exports/backup.zip', secure=True).status_code, 404)
         self.client.force_login(User.objects.create_superuser('boss2', password='x'))
-        Coach.objects.create(first_name='Ali', last_name='Veli')
-        r = self.client.get('/exports/backup.zip', secure=True)
-        raw = zipfile.ZipFile(io.BytesIO(r.content)).read('backup.json')
-        Coach.objects.all().delete()
-        with tempfile.NamedTemporaryFile(suffix='.json') as f:
-            f.write(raw); f.flush()
-            call_command('loaddata', f.name, verbosity=0)
-        self.assertEqual(Coach.objects.get().first_name, 'Ali')
-
+        self.assertEqual(self.client.get('/exports/backup.zip', secure=True).status_code, 404)
 
 class NoticeTests(TestCase):
     def test_notices_need_token_and_are_sent_once(self):
