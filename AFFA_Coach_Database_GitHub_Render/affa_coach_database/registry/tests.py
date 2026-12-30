@@ -121,8 +121,11 @@ class RoleAndDeleteTests(TestCase):
         self.assertEqual(License.objects.count(), 1)
 
     def test_license_edit(self):
+        url = f'/licenses/{self.lic.pk}/edit/'
         self.client.force_login(self.plain)
-        self.assertEqual(self.client.get(f'/licenses/{self.lic.pk}/edit/').status_code, 200)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(url).status_code, 200)
         self.client.post(f'/licenses/{self.lic.pk}/edit/', {'coach': self.coach.pk, 'category': 'A', 'issue_date': '2026-02-02'})
         self.lic.refresh_from_db()
         self.assertEqual((self.lic.category, self.lic.expiry_date), ('A', date(2029, 2, 2)))
@@ -277,3 +280,14 @@ class ClickableThingsTests(TestCase):
         self.assertContains(self.client.get('/coaches/?status=valid'), 'Veli')
         self.assertNotContains(self.client.get('/coaches/?status=soon'), 'Veli')
         self.assertContains(self.client.get('/licenses/?status=active'), 'class="current"')
+
+
+class SecurityTests(TestCase):
+    def test_login_is_blocked_after_five_failures(self):
+        from django.contrib.auth.models import User
+        User.objects.create_user('u1', password='Correct-pass-123')
+        for _ in range(5):
+            self.client.post('/login/', {'username': 'u1', 'password': 'wrong'}, secure=True)
+        r = self.client.post('/login/', {'username': 'u1', 'password': 'Correct-pass-123'}, secure=True)
+        self.assertContains(r, 'Çox sayda')
+        self.assertNotIn('_auth_user_id', self.client.session)
