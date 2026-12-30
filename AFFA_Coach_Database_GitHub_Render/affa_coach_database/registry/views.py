@@ -247,7 +247,8 @@ ACTIONS={'coach_saved':'Məlumat yadda saxlanıldı','coach_soft_deleted':'Arxiv
 @login_required
 def coach_detail(request,pk):
     coach=get_object_or_404(Coach,pk=pk,is_deleted=False)
-    if not request.user.is_staff and coach.created_by_id!=request.user.id: raise Http404
+    if not request.user.is_staff and coach.created_by_id!=request.user.id:
+        return render(request,'registry/welcome.html')
     extra=coach.custom_values.filter(field__is_active=True).exclude(value='').select_related('field').order_by('field_id')
     since=timezone.localdate()-timedelta(days=3*365+1)
     hours=sum((t.hours for t in coach.trainings.filter(date__gte=since)),Decimal('0'))
