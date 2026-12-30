@@ -367,6 +367,7 @@ def license_form(request, lic=None):
     try: item.full_clean(exclude=['created_by'])
     except ValidationError as e: return page(validation_text(e))
     item.save()
+    if item.category: LicenseCategory.objects.get_or_create(name=item.category)
     audit(request,'license_updated' if lic else 'license_issued',item,{'expiry_date':item.expiry_date.isoformat()})
     messages.success(request,f'Lisenziya yadda saxlanıldı. Bitmə tarixi: {item.expiry_date:%d.%m.%Y}.'); return redirect('coach_detail',pk=coach.pk)
 @admin_required
