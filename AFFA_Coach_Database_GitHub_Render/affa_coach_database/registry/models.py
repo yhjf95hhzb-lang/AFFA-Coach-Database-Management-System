@@ -29,6 +29,7 @@ class License(models.Model):
     category=models.CharField(max_length=40); license_number=models.CharField(max_length=80,blank=True)
     issue_date=models.DateField(); expiry_date=models.DateField(editable=False)
     created_at=models.DateTimeField(auto_now_add=True); created_by=models.ForeignKey(User,null=True,on_delete=models.SET_NULL)
+    extra=models.JSONField(default=dict,blank=True)
     class Meta: ordering=['-issue_date','-id']
     def save(self,*args,**kwargs):
         # Three calendar years; preserve month/day where possible (Feb 29 -> Feb 28).
@@ -82,3 +83,9 @@ class Training(models.Model):
     title=models.CharField(max_length=180); date=models.DateField()
     hours=models.DecimalField(max_digits=5,decimal_places=1,validators=[MinValueValidator(Decimal('0.5')),MaxValueValidator(Decimal('500'))])
     class Meta: ordering=['-date','-id']
+
+
+class LicenseField(models.Model):
+    name=models.CharField(max_length=80,unique=True)
+    class Meta: ordering=['id']
+    def __str__(self): return self.name

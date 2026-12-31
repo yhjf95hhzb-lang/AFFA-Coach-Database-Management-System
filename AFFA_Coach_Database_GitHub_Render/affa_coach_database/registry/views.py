@@ -25,7 +25,7 @@ from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 from .excel import workbook_response
 from .extract import TEXT_EXT, field_for, parse_text, plain, text_from
-from .models import Coach, License, CoachDocument, CustomField, CustomFieldValue, AuditLog, ImportBatch, Employment, Training, LicenseCategory, StoredFile
+from .models import Coach, License, CoachDocument, CustomField, CustomFieldValue, AuditLog, ImportBatch, Employment, Training, LicenseCategory, LicenseField, StoredFile
 from .security_notifications import send_security_email
 
 NAMES=['first_name','last_name','father_name','birth_date','fin_reference','phone','email','region','club','notes']
@@ -368,7 +368,10 @@ def license_form(request, lic=None):
         options=['UEFA Pro','UEFA A','UEFA B','UEFA C']
         for x in list(LicenseCategory.objects.values_list('name',flat=True))+list(License.objects.values_list('category',flat=True))+[form.get('category')]:
             if x and x not in options: options.append(x)
-        return render(request,'registry/license_form.html',{'coaches':coaches,'form':form,'license':lic,'error':error,'options':options})
+        posted=request.method=='POST'
+        saved=lic.extra if lic else {}
+        rows=[{'id':f.id,'name':f.name,'value':request.POST.get(f'extra_{f.id}','') if posted else saved.get(f.name,'')} for f in LicenseField.objects.all()]
+        return render(request,'registry/license_form.html',{'extra_rows':rows,'coaches':coaches,'form':form,'license':lic,'error':error,'options':options})
     if request.method!='POST': return page()
     if not form['coach'].isdigit(): return page('Məşqçi seçin. Siyahı boşdursa, əvvəlcə məşqçi əlavə edin.')
     coach=get_object_or_404(Coach,pk=form['coach'],is_deleted=False)
@@ -379,6 +382,14 @@ def license_form(request, lic=None):
     item.coach=coach; item.category=form['category']; item.license_number=form['license_number']; item.issue_date=issued
     try: item.full_clean(exclude=['created_by'])
     except ValidationError as e: return page(validation_text(e))
+    extra=dict(item.extra or {})
+    for f in LicenseField.objects.all():
+        if f'extra_{f.id}' in request.POST: extra[f.name]=request.POST[f'extra_{f.id}'].strip()[:500]
+    new_name=request.POST.get('new_extra_name','').strip()[:80]
+    if new_name:
+        field,_=LicenseField.objects.get_or_create(name=new_name)
+        extra[field.name]=request.POST.get('new_extra_value','').strip()[:500]
+    item.extra={k:v for k,v in extra.items() if v}
     item.save()
     if item.category: LicenseCategory.objects.get_or_create(name=item.category)
     audit(request,'license_updated' if lic else 'license_issued',item,{'expiry_date':item.expiry_date.isoformat()})
@@ -606,7 +617,13 @@ def export_excel(request):
 def custom_fields(request):
     if request.method=='POST':
         name=request.POST.get('name','').strip()
-        if request.POST.get('kind')=='license_category':
+        if request.POST.get('kind')=='license_field':
+            if name and len(name)<=80:
+                item,created=LicenseField.objects.get_or_create(name=name)
+                if created: audit(request,'license_field_created',item)
+                messages.success(request,'Lisenziya xanası hazırdır. Lisenziya formasında görünəcək.')
+            else: messages.error(request,'Xana adı 1–80 simvol olmalıdır.')
+        elif request.POST.get('kind')=='license_category':
             if name and len(name)<=40:
                 item,created=LicenseCategory.objects.get_or_create(name=name)
                 if created: audit(request,'license_category_created',item); messages.success(request,'Lisenziya kateqoriyası əlavə edildi.')

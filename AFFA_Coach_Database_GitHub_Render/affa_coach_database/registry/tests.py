@@ -344,3 +344,18 @@ class FixTests(TestCase):
             self.assertTrue(send_security_email('Uğurlu giriş', 'x'))
             self.assertFalse(send_security_email('coach_saved', 'x'))
             thread.assert_called_once()
+
+
+class LicenseFieldTests(TestCase):
+    def test_new_field_is_saved_and_shown(self):
+        from django.contrib.auth.models import User
+        from .models import Coach, License
+        self.client.force_login(User.objects.create_superuser('boss4', password='x'))
+        coach = Coach.objects.create(first_name='Ali', last_name='Veli')
+        self.client.post('/licenses/new/', {'coach': coach.pk, 'category': 'UEFA B', 'issue_date': '2025-01-10',
+                         'new_extra_name': 'Kurs yeri', 'new_extra_value': 'Baki-kurs'}, secure=True)
+        self.assertEqual(License.objects.get().extra, {'Kurs yeri': 'Baki-kurs'})
+        for url in (f'/coaches/{coach.pk}/', f'/licenses/{License.objects.get().pk}/edit/'):
+            self.assertContains(self.client.get(url, secure=True), 'Baki-kurs')
+        for url in ('/licenses/', '/coaches/'):
+            self.assertContains(self.client.get(url, secure=True), '＋ Xana')
