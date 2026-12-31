@@ -13,6 +13,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.core.paginator import Paginator
 from django.core.validators import validate_email
+from django.core.signing import BadSignature, Signer
 from django.utils.crypto import constant_time_compare, salted_hmac
 from django.views.decorators.csrf import csrf_exempt
 from django.http import JsonResponse
@@ -890,3 +891,28 @@ def assistant(request):
             except Exception:
                 messages.error(request, 'AI xidmətinə qoşulmaq mümkün olmadı. API açarını və Render loglarını yoxlayın.')
     return render(request, 'registry/assistant.html', {'ai_ready': bool(os.getenv('OPENAI_API_KEY'))})
+
+
+CERT_SALT = 'license-certificate'
+
+@login_required
+def certificate(request, pk):
+    lic = get_object_or_404(License.objects.select_related('coach'), pk=pk, coach__is_deleted=False)
+    if not request.user.is_staff and lic.coach.created_by_id != request.user.id:
+        raise Http404
+    import segno
+    url = request.build_absolute_uri(f'/verify/{Signer(salt=CERT_SALT).sign(lic.pk)}/')
+    qr = segno.make(url, error='m').svg_data_uri(scale=4, border=2)
+    return render(request, 'registry/certificate.html', {'l': lic, 'qr': qr, 'url': url})
+
+def verify_license(request, token):
+    """Public page behind the QR code: no FIN, phone or other private data."""
+    try:
+        pk = Signer(salt=CERT_SALT).unsign(token)
+    except BadSignature:
+        lic = None
+    else:
+        lic = License.objects.select_related('coach').filter(pk=pk, coach__is_deleted=False).first()
+    response = render(request, 'registry/verify.html', {'l': lic})
+    response['X-Robots-Tag'] = 'noindex'
+    return response

@@ -7,3 +7,4 @@ Pillow==11.2.1
 python-dotenv==1.1.1
 dj-database-url==2.3.0
 pypdf==6.21.4
+segno==1.6.6

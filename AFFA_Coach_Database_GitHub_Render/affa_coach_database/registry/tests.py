@@ -361,3 +361,20 @@ class LicenseFieldTests(TestCase):
         self.assertContains(self.client.get('/licenses/', secure=True), 'Baki-kurs')
         for url in ('/licenses/', '/coaches/'):
             self.assertContains(self.client.get(url, secure=True), '＋ Xana')
+
+
+class CertificateTests(TestCase):
+    def test_qr_page_is_public_and_private_data_stays_hidden(self):
+        from django.contrib.auth.models import User
+        from django.core.signing import Signer
+        from django.utils import timezone
+        from .models import Coach, License
+        coach = Coach.objects.create(first_name='Ali', last_name='Veli', fin_reference='SECRET1')
+        lic = License.objects.create(coach=coach, category='UEFA B', issue_date=timezone.localdate())
+        url = f'/verify/{Signer(salt="license-certificate").sign(lic.pk)}/'
+        r = self.client.get(url, secure=True)
+        self.assertContains(r, 'Etibarlıdır')
+        self.assertNotContains(r, 'SECRET1')
+        self.assertContains(self.client.get(f'/verify/{lic.pk}:forged/', secure=True), 'tapılmadı')
+        self.client.force_login(User.objects.create_superuser('boss5', password='x'))
+        self.assertContains(self.client.get(f'/licenses/{lic.pk}/certificate/', secure=True), 'data:image/svg+xml')
