@@ -355,7 +355,7 @@ def license_list(request):
         licenses=all_licenses
     if category:
         licenses=[x for x in licenses if x.category==category]
-    return render(request,'registry/license_list.html',{'licenses':licenses,'status':status,'category':category,'categories':categories,'category_counts':category_counts,'category_items':[(name,category_counts[name]) for name in categories]})
+    return render(request,'registry/license_list.html',{'extra_fields':LicenseField.objects.all(),'licenses':licenses,'status':status,'category':category,'categories':categories,'category_counts':category_counts,'category_items':[(name,category_counts[name]) for name in categories]})
 
 def license_form(request, lic=None):
     coaches=Coach.objects.filter(is_deleted=False).order_by('last_name','first_name')
@@ -617,12 +617,17 @@ def export_excel(request):
 def custom_fields(request):
     if request.method=='POST':
         name=request.POST.get('name','').strip()
+        if request.POST.get('kind')=='license_field_delete':
+            item=get_object_or_404(LicenseField,pk=request.POST.get('id'))
+            audit(request,'license_field_deleted',item,{'name':item.name}); item.delete()
+            messages.success(request,'Sütun cədvəldən götürüldü.'); return redirect('license_list')
         if request.POST.get('kind')=='license_field':
             if name and len(name)<=80:
                 item,created=LicenseField.objects.get_or_create(name=name)
                 if created: audit(request,'license_field_created',item)
-                messages.success(request,'Lisenziya xanası hazırdır. Lisenziya formasında görünəcək.')
+                messages.success(request,'Lisenziya xanası hazırdır. Cədvələ sütun kimi əlavə olundu.')
             else: messages.error(request,'Xana adı 1–80 simvol olmalıdır.')
+            return redirect('license_list')
         elif request.POST.get('kind')=='license_category':
             if name and len(name)<=40:
                 item,created=LicenseCategory.objects.get_or_create(name=name)

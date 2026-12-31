@@ -357,5 +357,7 @@ class LicenseFieldTests(TestCase):
         self.assertEqual(License.objects.get().extra, {'Kurs yeri': 'Baki-kurs'})
         for url in (f'/coaches/{coach.pk}/', f'/licenses/{License.objects.get().pk}/edit/'):
             self.assertContains(self.client.get(url, secure=True), 'Baki-kurs')
+        self.assertContains(self.client.get('/licenses/', secure=True), 'Kurs yeri')
+        self.assertContains(self.client.get('/licenses/', secure=True), 'Baki-kurs')
         for url in ('/licenses/', '/coaches/'):
             self.assertContains(self.client.get(url, secure=True), '＋ Xana')
