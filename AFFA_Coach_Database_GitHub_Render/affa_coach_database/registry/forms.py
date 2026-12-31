@@ -1,4 +1,5 @@
 from datetime import timedelta
+from django.contrib.admin.forms import AdminAuthenticationForm
 from django.contrib.auth.forms import AuthenticationForm
 from django.core.exceptions import ValidationError
 from django.utils import timezone
@@ -24,3 +25,7 @@ class LimitedLoginForm(AuthenticationForm):
             raise
         failed.delete()
         return data
+
+
+class LimitedAdminLoginForm(LimitedLoginForm, AdminAuthenticationForm):
+    """The same limit for the /admin/ login page."""

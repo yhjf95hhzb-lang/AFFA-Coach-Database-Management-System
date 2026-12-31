@@ -486,7 +486,7 @@ def stage(request, upload, original_name, notes=()):
     audit(request,'import_staged',batch,{'file':original_name,'rows':batch.rows_total,'valid':batch.rows_valid})
     return batch
 
-@login_required
+@admin_required
 def import_page(request):
     batches=list(ImportBatch.objects.order_by('-created_at')[:30])
     names=list(CustomField.objects.filter(is_active=True).values_list('name',flat=True))
@@ -501,7 +501,7 @@ def import_page(request):
 @login_required
 def import_template(request):
     return workbook_response('affa_numune.xlsx',[('Məşqçilər',['Ad','Soyad','Atasının adı','Doğum tarixi','FIN','Telefon','E-poçt','Region','Klub','Qeydlər'],[])])
-@login_required
+@admin_required
 def import_upload(request):
     if request.method!='POST': return redirect('import_page')
     uploads=request.FILES.getlist('file')[:10]; pasted=request.POST.get('text','').strip()

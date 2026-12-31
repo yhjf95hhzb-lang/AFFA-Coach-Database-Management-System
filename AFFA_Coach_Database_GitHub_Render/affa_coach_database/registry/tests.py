@@ -319,3 +319,28 @@ class NoticeTests(TestCase):
                 r = self.client.post('/tasks/notify/', secure=True, HTTP_X_CRON_TOKEN='t')
                 self.assertEqual(r.status_code, 200)
             self.assertEqual(post.call_count, 2)
+
+
+class FixTests(TestCase):
+    def test_regular_user_cannot_see_imports(self):
+        from django.contrib.auth.models import User
+        self.client.force_login(User.objects.create_user('plain3', password='x'))
+        self.assertEqual(self.client.get('/imports/', secure=True).status_code, 403)
+
+    def test_admin_page_login_is_limited(self):
+        from django.contrib.auth.models import User
+        User.objects.create_superuser('boss3', password='Correct-pass-123')
+        for _ in range(5):
+            self.client.post('/admin/login/', {'username': 'boss3', 'password': 'wrong'}, secure=True)
+        self.client.post('/admin/login/', {'username': 'boss3', 'password': 'Correct-pass-123'}, secure=True)
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_security_email_uses_brevo(self):
+        import os
+        from unittest import mock
+        from .security_notifications import send_security_email
+        with mock.patch.dict(os.environ, {'BREVO_API_KEY': 'k', 'EMAIL_FROM': 'a@b.az'}), \
+                mock.patch('registry.security_notifications.threading.Thread') as thread:
+            self.assertTrue(send_security_email('Uğurlu giriş', 'x'))
+            self.assertFalse(send_security_email('coach_saved', 'x'))
+            thread.assert_called_once()

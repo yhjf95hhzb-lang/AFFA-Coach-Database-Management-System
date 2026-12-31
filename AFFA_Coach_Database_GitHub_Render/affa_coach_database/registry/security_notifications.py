@@ -1,45 +1,36 @@
-import json
+import logging
 import os
-import urllib.request
-import urllib.error
+import threading
 from django.contrib.auth.signals import user_logged_in, user_login_failed, user_logged_out
-from django.core.mail import send_mail
 from django.conf import settings
 from django.dispatch import receiver
 from django.utils import timezone
 from .models import AuditLog
+from .notify import _post
+
+logger = logging.getLogger(__name__)
+
+# Only these are e-mailed, to stay inside the free daily limit. Everything stays in the audit log.
+EMAILED = ('giriş', 'delete', 'export', 'backup')
+
+
+def _deliver(subject, body, key, sender, recipients):
+    try:
+        _post('https://api.brevo.com/v3/smtp/email',
+              {'sender': {'email': sender, 'name': 'AFFA Coach'}, 'to': [{'email': x} for x in recipients],
+               'subject': subject, 'textContent': body}, {'api-key': key})
+    except Exception:
+        logger.warning('Security e-mail was not sent', exc_info=True)
+
 
 def send_security_email(subject, body):
-    """Send through Resend when configured; fall back to SMTP if available."""
+    """Sends through Brevo in the background, so a slow service never delays a page."""
     recipients = getattr(settings, 'SECURITY_ALERT_RECIPIENTS', [])
-    if not recipients:
+    key, sender = os.getenv('BREVO_API_KEY', '').strip(), os.getenv('EMAIL_FROM', '').strip()
+    if not (recipients and key and sender) or not any(word in subject for word in EMAILED):
         return False
-    resend_key = os.getenv('RESEND_API_KEY', '').strip()
-    sender = os.getenv('EMAIL_FROM', '').strip()
-    if resend_key and sender:
-        payload = json.dumps({
-            'from': sender,
-            'to': recipients,
-            'subject': subject,
-            'text': body,
-        }).encode('utf-8')
-        request = urllib.request.Request(
-            'https://api.resend.com/emails',
-            data=payload,
-            headers={'Authorization': 'Bearer ' + resend_key, 'Content-Type': 'application/json'},
-            method='POST',
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=15) as response:
-                return 200 <= response.status < 300
-        except Exception:
-            return False
-    if settings.EMAIL_HOST_USER and settings.EMAIL_HOST_PASSWORD:
-        try:
-            return send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, recipients, fail_silently=True) > 0
-        except Exception:
-            return False
-    return False
+    threading.Thread(target=_deliver, args=(subject, body, key, sender, recipients), daemon=True).start()
+    return True
 
 
 def request_ip(request):

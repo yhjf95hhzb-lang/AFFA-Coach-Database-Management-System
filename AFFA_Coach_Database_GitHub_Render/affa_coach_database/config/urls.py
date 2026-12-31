@@ -3,7 +3,8 @@ from django.http import HttpResponse
 from django.urls import path
 from django.contrib.auth import views as auth_views
 from registry import views
-from registry.forms import LimitedLoginForm
+from registry.forms import LimitedLoginForm, LimitedAdminLoginForm
+admin.site.login_form = LimitedAdminLoginForm
 
 urlpatterns = [
     path('tasks/notify/', views.run_notices, name='run_notices'),

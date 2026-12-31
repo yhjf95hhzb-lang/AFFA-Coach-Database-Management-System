@@ -3,7 +3,7 @@
 <a href="/" class="nav{% if request.path == '/' %} current{% endif %}"><i>🏠</i>Panel</a>
 <a href="/coaches/" class="nav{% if request.path|slice:':9' == '/coaches/' %} current{% endif %}"><i>👤</i>Məşqçilər</a>
 <a href="/licenses/" class="nav{% if request.path|slice:':10' == '/licenses/' %} current{% endif %}"><i>🎓</i>Lisenziyalar</a>
-<a href="/imports/" class="nav{% if request.path == '/imports/' %} current{% endif %}"><i>📥</i>İdxal</a>
+{% if user.is_staff %}<a href="/imports/" class="nav{% if request.path == '/imports/' %} current{% endif %}"><i>📥</i>İdxal</a>{% endif %}
 {% if user.is_staff %}<a href="/admin/appearance/" class="nav{% if request.path == '/admin/appearance/' %} current{% endif %}"><i>🎨</i>Rəng ayarları</a><a href="/exports/backup.xlsx" class="nav"><i>💾</i>Ehtiyat nüsxə (Excel)</a>
 <a href="/custom-fields/" class="nav{% if request.path == '/custom-fields/' %} current{% endif %}"><i>🧩</i>Sahələr</a>
 <a href="/users/" class="nav{% if request.path == '/users/' %} current{% endif %}"><i>🔑</i>Hesablar</a>{% endif %}
