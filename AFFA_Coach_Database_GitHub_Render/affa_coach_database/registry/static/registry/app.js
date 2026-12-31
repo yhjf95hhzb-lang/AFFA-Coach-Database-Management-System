@@ -43,3 +43,15 @@ document.querySelectorAll('[data-copy]').forEach(function (button) {
     });
   });
 });
+
+// Dashboard numbers count up once
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  document.querySelectorAll('.stat strong').forEach(function(el){
+    var end=parseInt(el.textContent,10), start=performance.now();
+    if(!end) return;
+    requestAnimationFrame(function step(now){
+      var p=Math.min((now-start)/800,1); el.textContent=Math.round(end*p);
+      if(p<1) requestAnimationFrame(step);
+    });
+  });
+}
